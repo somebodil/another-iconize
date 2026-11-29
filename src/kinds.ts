@@ -1,5 +1,5 @@
 /**
- * The kinds of items that have an icon without being given one, and the
+ * The kinds of items, which have an icon without being given one, and the
  * extensions of each kind of file, as Obsidian opens them.
  */
 
@@ -9,7 +9,7 @@ export interface KindInfo {
   id: Kind;
   /** What the settings call it */
   name: string;
-  /** The extensions of the files of this kind, in small letters. Folders and other files have none. */
+  /** The extensions of its files, in small letters. Folders and other files have none. */
   extensions: readonly string[];
   /** The icon it comes with */
   icon: string;
@@ -27,15 +27,13 @@ export const KINDS: readonly KindInfo[] = [
   { id: "other", name: "Other files", extensions: [], icon: "lucide-file" },
 ];
 
+/** The icon that each kind comes with */
+export const BUILT_IN_ICONS = Object.fromEntries(KINDS.map((kind) => [kind.id, kind.icon])) as Readonly<Record<Kind, string>>;
+
 const KIND_OF_EXTENSION = new Map<string, Kind>(KINDS.flatMap((kind) => kind.extensions.map((extension) => [extension, kind.id] as const)));
 
 export function isKind(value: string): value is Kind {
-  return KINDS.some((kind) => kind.id === value);
-}
-
-/** The icon that a kind comes with */
-export function iconOfKind(kind: Kind): string {
-  return KINDS.find((info) => info.id === kind)?.icon ?? "";
+  return Object.hasOwn(BUILT_IN_ICONS, value);
 }
 
 /** An extension as it is kept: in small letters, without a dot */
@@ -43,9 +41,9 @@ export function normalizeExtension(text: string): string {
   return text.trim().replace(/^\.+/, "").toLowerCase();
 }
 
-/** The kind of a file, by its extension */
-export function kindOfFile(extension: string): Kind {
-  return KIND_OF_EXTENSION.get(normalizeExtension(extension)) ?? "other";
+/** The kind of a file, by its extension as it is kept */
+export function kindOfExtension(extension: string): Kind {
+  return KIND_OF_EXTENSION.get(extension) ?? "other";
 }
 
 /** The extensions in a text as `ts, .js tsx`, each once */

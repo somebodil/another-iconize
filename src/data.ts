@@ -9,7 +9,7 @@
  * An icon is the id of an icon that Obsidian has, as `lucide-folder`, or a
  * few characters, as an emoji. An empty icon is no icon.
  */
-import { iconOfKind, isKind, KINDS, type Kind, normalizeExtension } from "./kinds.ts";
+import { BUILT_IN_ICONS, isKind, type Kind, normalizeExtension } from "./kinds.ts";
 
 /** The JSON object in the settings file */
 export type Data = Record<string, unknown>;
@@ -17,7 +17,7 @@ export type Data = Record<string, unknown>;
 /** Which items a rule gives its icon to */
 export type Target = "folders" | "files" | "all";
 
-export const TARGETS: readonly Target[] = ["folders", "files", "all"];
+const TARGETS: readonly Target[] = ["folders", "files", "all"];
 
 export interface Rule {
   /** What the path or the name of an item has to look like. See `rules.ts`. */
@@ -51,17 +51,15 @@ function rawRecord(data: Data, key: string): Data {
   return isRecord(value) ? { ...value } : {};
 }
 
+/** The keys of an object of the file that have a text, and their texts */
+function textsOf(data: Data, key: string): [string, string][] {
+  const value = data[key];
+  return isRecord(value) ? Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string") : [];
+}
+
 /** The icons that single files and folders have, by their paths */
 export function iconsOf(data: Data): Map<string, string> {
-  const icons = new Map<string, string>();
-  if (isRecord(data.icons)) {
-    for (const [path, icon] of Object.entries(data.icons)) {
-      if (typeof icon === "string") {
-        icons.set(path, icon);
-      }
-    }
-  }
-  return icons;
+  return new Map(textsOf(data, "icons"));
 }
 
 export function setIcons(data: Data, paths: readonly string[], icon: string): Data {
@@ -97,51 +95,35 @@ export function moveIcons(data: Data, from: string, to: string): Data {
   if (!isRecord(data.icons) || from === to) {
     return data;
   }
-  const icons: Data = {};
-  let moved = false;
+  const kept: Data = {};
+  const moved: Data = {};
   for (const [path, icon] of Object.entries(data.icons)) {
     if (isWithin(path, from)) {
-      icons[to + path.slice(from.length)] = icon;
-      moved = true;
+      moved[to + path.slice(from.length)] = icon;
+    } else {
+      kept[path] = icon;
     }
   }
-  if (!moved) {
+  if (Object.keys(moved).length === 0) {
     return data;
   }
-  for (const [path, icon] of Object.entries(data.icons)) {
-    // An icon that was at the new path already gives way to the one that moved there
-    if (!isWithin(path, from) && !Object.hasOwn(icons, path)) {
-      icons[path] = icon;
-    }
-  }
-  return { ...data, icons: sorted(icons) };
+  // An icon that was at a new path already gives way to the one that moved there
+  return { ...data, icons: sorted({ ...kept, ...moved }) };
 }
 
 /** The icon of each kind of item: the one it was given in the file, or else the one it comes with */
 export function defaultsOf(data: Data): Record<Kind, string> {
-  const defaults = Object.fromEntries(KINDS.map((kind) => [kind.id, kind.icon])) as Record<Kind, string>;
-  for (const [kind, icon] of changedDefaults(data)) {
-    defaults[kind] = icon;
-  }
-  return defaults;
+  return { ...BUILT_IN_ICONS, ...Object.fromEntries(changedDefaults(data)) };
 }
 
 /** The kinds that were given another icon than the one they come with, and their icons */
 export function changedDefaults(data: Data): Map<Kind, string> {
-  const changed = new Map<Kind, string>();
-  if (isRecord(data.defaults)) {
-    for (const [kind, icon] of Object.entries(data.defaults)) {
-      if (isKind(kind) && typeof icon === "string") {
-        changed.set(kind, icon);
-      }
-    }
-  }
-  return changed;
+  return new Map(textsOf(data, "defaults").filter((entry): entry is [Kind, string] => isKind(entry[0])));
 }
 
 /** Gives a kind of item an icon. The icon it comes with is not written, so that it is as if it had never been changed. */
 export function setDefault(data: Data, kind: Kind, icon: string): Data {
-  if (icon === iconOfKind(kind)) {
+  if (icon === BUILT_IN_ICONS[kind]) {
     return resetDefault(data, kind);
   }
   return { ...data, defaults: sorted({ ...rawRecord(data, "defaults"), [kind]: icon }) };
@@ -157,15 +139,13 @@ export function resetDefault(data: Data, kind: Kind): Data {
   return { ...data, defaults: sorted(defaults) };
 }
 
-/** The icons of extensions, by the extensions in small letters */
+/** The icons of extensions, by the extensions as they are kept */
 export function extensionsOf(data: Data): Map<string, string> {
   const extensions = new Map<string, string>();
-  if (isRecord(data.extensions)) {
-    for (const [extension, icon] of Object.entries(data.extensions)) {
-      const key = normalizeExtension(extension);
-      if (key !== "" && typeof icon === "string" && !extensions.has(key)) {
-        extensions.set(key, icon);
-      }
+  for (const [extension, icon] of textsOf(data, "extensions")) {
+    const key = normalizeExtension(extension);
+    if (key !== "" && !extensions.has(key)) {
+      extensions.set(key, icon);
     }
   }
   return extensions;
@@ -183,22 +163,20 @@ function deleteExtensions(record: Data, extensions: readonly string[]): boolean 
   return deleted;
 }
 
+/** Gives extensions, as they are kept, an icon */
 export function setExtensions(data: Data, extensions: readonly string[], icon: string): Data {
-  const keys = extensions.map(normalizeExtension).filter((extension) => extension !== "");
-  if (keys.length === 0) {
-    return data;
-  }
   const record = rawRecord(data, "extensions");
-  deleteExtensions(record, keys);
-  for (const key of keys) {
-    record[key] = icon;
+  deleteExtensions(record, extensions);
+  for (const extension of extensions) {
+    record[extension] = icon;
   }
   return { ...data, extensions: sorted(record) };
 }
 
+/** Takes the icons of extensions, as they are kept, away */
 export function removeExtensions(data: Data, extensions: readonly string[]): Data {
   const record = rawRecord(data, "extensions");
-  if (!deleteExtensions(record, extensions.map(normalizeExtension))) {
+  if (!deleteExtensions(record, extensions)) {
     return data;
   }
   return { ...data, extensions: sorted(record) };
@@ -279,10 +257,4 @@ export function placeRule(data: Data, at: PlacedRule, to: number): Data | null {
   const targetIndex = target.index > at.index ? target.index - 1 : target.index;
   rules.splice(to > from ? targetIndex + 1 : targetIndex, 0, rule);
   return { ...data, rules };
-}
-
-/** Swaps a rule with the usable rule before it (by -1) or after it (by 1) */
-export function moveRule(data: Data, at: PlacedRule, by: -1 | 1): Data | null {
-  const from = rulesOf(data).findIndex((p) => p.index === at.index);
-  return placeRule(data, at, from + by);
 }

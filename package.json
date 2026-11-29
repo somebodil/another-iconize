@@ -1,6 +1,6 @@
 {
   "name": "another-iconize",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "Obsidian plugin that shows icons for files and folders in the file explorer, and keeps them in step with its settings file when that file is synced",
   "private": true,
   "type": "module",

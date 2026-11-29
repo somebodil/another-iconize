@@ -1,26 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { chooseIcon, type IconSources } from "./choose.ts";
-import { defaultsOf, extensionsOf, iconsOf, rulesOf } from "./data.ts";
-import { extensionsIn, kindOfFile } from "./kinds.ts";
-import { compileRule } from "./rules.ts";
-
-function sources(data: Record<string, unknown>): IconSources {
-  return {
-    own: iconsOf(data),
-    rules: rulesOf(data).map((placed) => compileRule(placed.rule)),
-    extensions: extensionsOf(data),
-    defaults: defaultsOf(data),
-  };
-}
+import { chooseIcon, sourcesOf as sources } from "./choose.ts";
+import { extensionsIn, kindOfExtension } from "./kinds.ts";
 
 describe("kinds", () => {
-  it("knows the kind of a file by its extension, in any case, and takes any other for another file", () => {
-    assert.equal(kindOfFile("md"), "note");
-    assert.equal(kindOfFile("PNG"), "image");
-    assert.equal(kindOfFile("webm"), "video");
-    assert.equal(kindOfFile("ts"), "other");
-    assert.equal(kindOfFile(""), "other");
+  it("knows the kind of a file by its extension, and takes any other for another file", () => {
+    assert.equal(kindOfExtension("md"), "note");
+    assert.equal(kindOfExtension("png"), "image");
+    assert.equal(kindOfExtension("webm"), "video");
+    assert.equal(kindOfExtension("ts"), "other");
+    assert.equal(kindOfExtension(""), "other");
   });
 
   it("finds the extensions in what is typed", () => {
@@ -52,6 +41,7 @@ describe("choosing an icon", () => {
     assert.equal(chooseIcon(all, "Daily/yesterday.md", false, "md"), "calendar");
     assert.equal(chooseIcon(all, "Notes/a.md", false, "md"), "pen");
     assert.equal(chooseIcon(all, "src/x.ts", false, "ts"), "code");
+    assert.equal(chooseIcon(all, "src/y.TS", false, "TS"), "code");
     assert.equal(chooseIcon(all, "Daily", true, ""), "box");
   });
 

@@ -10,7 +10,7 @@ What sets it apart is how it keeps its settings:
 
 ## Requirements
 
-- Obsidian 1.5.12 or later
+- Obsidian 1.13.4 or later. For an older Obsidian there is 0.2.0, the last version made for it.
 - The desktop app or the mobile app
 
 ## Installation
@@ -27,9 +27,8 @@ To update, replace the three files with the ones from a newer release and restar
 - **As it comes.** Folders have a folder icon, and files the icon of their kind, as listed under [Kinds](#kinds).
 - **A kind.** Under **Settings → another-iconize**, **Defaults** has a row for folders and one for each kind of file. Its button opens the list of icons. **No icon**, the first choice in the list, gives the kind no icon.
 - **An extension.** **Add extensions**, in the same place, asks for one or more extensions, such as `ts, js`, and then for their icon. Their files take it in place of the icon of their kind.
-- **One file or folder.** In the file explorer, right-click a file or folder, or press and hold it on a phone or a tablet, and select **Change icon**. Type the name of an icon, or an emoji, and pick it. With several files and folders selected, they all get it.
+- **One file or folder.** In the file explorer, right-click a file or folder, or press and hold it on a phone or a tablet, and select **Change icon**. Type the name of an icon, or an emoji, and pick it. With several files and folders selected, they all get it. The menu of the open file, under **More options** at the top of its tab, has **Change icon** too.
 - **Back again.** **Reset icon**, in the same menu, takes the icon of its own away again, and the item shows the icon it has without it. It is there when one of the selected items has an icon of its own.
-- **The open file.** The command **another-iconize: Change icon of the current file** does the same as **Change icon** for the file that you are looking at. It has no hotkey until you give it one under **Settings → Hotkeys**.
 - **By name or path.** A rule gives its icon to every item whose name or path matches its pattern, such as every folder named after a year, as told under [Rules](#rules).
 
 ## How an icon is chosen
@@ -99,8 +98,8 @@ Every other character stands for itself.
 ## In the settings
 
 - **Defaults** has a row for each kind with its icon. The button opens the list of icons. Once a kind has another icon than the one it comes with, the arrow beside it gives that back.
-- **Extensions** has a row for each extension that has an icon. **Add extensions** asks for one or more, separated by commas, and then for their icon; an extension that has one already gets the new one. The button of a row changes its icon, and × deletes it, or the delete button before Obsidian 1.13.
-- **Rules** has a row for each rule. **Add rule** adds a rule at the end, with a star for its icon, which matches nothing until it has a pattern. The button with the icon opens the list of icons. The pattern is saved half a second after you stop typing, and the rest as soon as it is changed. In Obsidian 1.13 and later a rule is moved by its handle and deleted with its ×. Before 1.13 it has arrows and a delete button.
+- **Extensions** has a row for each extension that has an icon. **Add extensions** asks for one or more, separated by commas, and then for their icon; an extension that has one already gets the new one. The button of a row changes its icon, and × deletes it.
+- **Rules** has a row for each rule. **Add rule** adds a rule at the end, with a star for its icon, which matches nothing until it has a pattern. The button with the icon opens the list of icons. The pattern is saved half a second after you stop typing, and the rest as soon as it is changed. A rule is moved by its handle and deleted with its ×.
 - **Icons of single files and folders** says how many items have an icon of their own. When some of them are for paths that are not in the vault, as told under [Syncing](#syncing), it says so too, and **Remove those** takes them out of the file.
 - When the rules were changed somewhere else while the settings were open, such as on another device, a change to a rule that is no longer there is not made. A notice says so, and the settings show the rules as they are now.
 
@@ -165,7 +164,7 @@ The plugin is made for a vault that a sync keeps the same on several devices, wi
 What has been checked, and how:
 
 - Tests with plain Node.js: the kinds, the choice of an icon, the patterns, the changes to the file, and a file that something else writes between the read and the write of a change.
-- Inside the desktop app of Obsidian 1.15.1 and 1.5.12 on a Mac, on a vault made for the test: the icons of kinds, extensions, and rules on items that are made and renamed, icons that move with a rename, the menu with **Change icon** and **Reset icon**, the list of icons with an emoji and **No icon**, a file that something else changed, with and without a word from Obsidian, a file with the marks of a conflict, keys that the plugin does not know, changing the icon of a kind and giving it back, adding and deleting extensions, adding, changing, moving, and deleting rules, a rule added from outside while the settings were open, an icon that Obsidian does not have, and turning the plugin off and on. The file was not written where it should not be: when Obsidian started, when the plugin was turned on, when an item without an icon was renamed, and when an item was deleted.
+- Inside the desktop app of Obsidian 1.15.1 and 1.13.4 on a Mac, on a vault made for the test: the icons of kinds, extensions, and rules on items that are made and renamed, icons that move with a rename, the menus of the file explorer and of the open file with **Change icon** and **Reset icon**, the list of icons with an emoji and **No icon**, a file that something else changed, with and without a word from Obsidian, a file with the marks of a conflict, keys that the plugin does not know, changing the icon of a kind and giving it back, adding and deleting extensions, adding, changing, moving, and deleting rules, a rule added from outside while the settings were open, a pattern being typed while a change came from outside, icons for paths that are gone and for one that came back, an icon that Obsidian does not have, and turning the plugin off and on. The file was not written where it should not be: when Obsidian started, when the plugin was turned on, when an item without an icon was renamed, and when an item was deleted.
 - Inside the mobile app of Obsidian 1.15.1 on an emulated Android phone and tablet: the icons of kinds and of a rule, a rename, the menu and the list of icons, the settings, changes to the file through Obsidian and from outside the app, and turning the plugin off and on. Obsidian did not always tell of a write from outside the app within five seconds, on either. The next change in Obsidian kept what it wrote all the same.
 - Not on an iPhone or an iPad, and not on a phone or tablet that a person holds in a hand.
 
@@ -182,7 +181,7 @@ npm run build   # type check, then the main.js of a release
 
 - `src/data.ts` holds what the settings file holds and the changes to it, and `src/store.ts` makes each change to the file as it is at that moment. `src/kinds.ts` has the kinds and their extensions, `src/rules.ts` matches the patterns, and `src/choose.ts` chooses the icon of an item. They know nothing about Obsidian, so their tests run with plain Node.js.
 - `src/explorer.ts` draws the icons into the file explorer, `src/picker.ts` is the list of icons, and `src/settings-tab.ts` the settings.
-- `src/main.ts` is the plugin: the menu, the command, and what it does when Obsidian tells of a change.
+- `src/main.ts` is the plugin: the menus, and what it does when Obsidian tells of a change.
 - `e2e/desktop.mjs` runs a build inside the desktop app of Obsidian, on a vault that it makes, and checks what the plugin does through the debugging port of the app: `node e2e/desktop.mjs <work folder> <folder with the three files> <Obsidian program> <label>`. `e2e/mobile.mjs` does the same inside the mobile app on an Android emulator, through `adb`.
 
 To try a build, copy `main.js`, `manifest.json`, and `styles.css` to `.obsidian/plugins/another-iconize/` in a vault.

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Rule } from "./data.ts";
-import { compileRule, iconByRules, patternToRegExp } from "./rules.ts";
+import { compileRules, iconByRules, patternToRegExp } from "./rules.ts";
 
 const matches = (pattern: string, text: string): boolean => patternToRegExp(pattern).test(text);
 
@@ -55,7 +55,7 @@ describe("rules", () => {
   const rule = (pattern: string, target: Rule["target"], icon: string): Rule => ({ pattern, target, icon });
 
   it("gives the icon of the first rule that matches, and keeps folders and files apart", () => {
-    const rules = [rule("Daily", "folders", "calendar"), rule("*", "folders", "folder"), rule("*.pdf", "files", "pdf")].map(compileRule);
+    const rules = compileRules([rule("Daily", "folders", "calendar"), rule("*", "folders", "folder"), rule("*.pdf", "files", "pdf")]);
     assert.equal(iconByRules(rules, "Daily", true), "calendar");
     assert.equal(iconByRules(rules, "Notes/Daily", true), "calendar");
     assert.equal(iconByRules(rules, "Daily", false), undefined);
@@ -65,27 +65,30 @@ describe("rules", () => {
   });
 
   it("tries a pattern with a slash on the whole path, and one without on the name", () => {
-    const rules = [rule("Notes/*", "all", "path"), rule("x", "all", "name")].map(compileRule);
+    const rules = compileRules([rule("Notes/*", "all", "path"), rule("x", "all", "name")]);
     assert.equal(iconByRules(rules, "Notes/a", true), "path");
     assert.equal(iconByRules(rules, "Other/Notes/a", true), undefined);
     assert.equal(iconByRules(rules, "Other/x", false), "name");
   });
 
   it("takes a slash at the start for the top of the vault", () => {
-    const rules = [rule("/Notes", "folders", "top")].map(compileRule);
+    const rules = compileRules([rule("/Notes", "folders", "top")]);
     assert.equal(iconByRules(rules, "Notes", true), "top");
     assert.equal(iconByRules(rules, "a/Notes", true), undefined);
   });
 
   it("gives the empty icon of a rule that matches, which is no icon", () => {
-    const rules = [rule("Archive", "folders", ""), rule("*", "folders", "folder")].map(compileRule);
+    const rules = compileRules([rule("Archive", "folders", ""), rule("*", "folders", "folder")]);
     assert.equal(iconByRules(rules, "Archive", true), "");
     assert.equal(iconByRules(rules, "Notes", true), "folder");
   });
 
   it("passes over a pattern that is empty or cannot be used", () => {
-    const rules = [rule("", "all", "empty"), rule("[z-a]", "all", "wrong"), rule("*", "all", "any")].map(compileRule);
-    assert.equal(rules[1].regExp, null);
+    const rules = compileRules([rule("", "all", "empty"), rule("/", "all", "top"), rule("[z-a]", "all", "wrong"), rule("*", "all", "any")]);
+    assert.deepEqual(
+      rules.map((r) => r.icon),
+      ["any"],
+    );
     assert.equal(iconByRules(rules, "z", false), "any");
   });
 });

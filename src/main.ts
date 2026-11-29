@@ -1,32 +1,34 @@
 import { debounce, type Menu, normalizePath, Notice, Plugin, type TAbstractFile, TFile, TFolder } from "obsidian";
-import { chooseIcon, type IconSources } from "./choose.ts";
-import { type Data, defaultsOf, extensionsOf, iconsOf, isRecord, moveIcons, removeIcons, rulesOf, setIcons } from "./data.ts";
+import { chooseIcon, type IconSources, sourcesOf } from "./choose.ts";
+import { type Data, isRecord, moveIcons, removeIcons, setIcons } from "./data.ts";
 import { ExplorerIcons } from "./explorer.ts";
 import { IconPicker } from "./picker.ts";
-import { compileRule } from "./rules.ts";
 import { IconSettingTab } from "./settings-tab.ts";
-import { type Outcome, Store } from "./store.ts";
+import { Store } from "./store.ts";
+
+const NOT_SAVED = "The change was not saved, because the settings file of another-iconize could not be read or written.";
+const NOT_MOVED = "The icons of what was renamed stay at the old paths, because the settings file of another-iconize could not be read or written.";
+const STALE = "The rules were changed somewhere else in the meantime. Here they are as they are now.";
 
 function reason(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** What decides the icons, as the settings file has it */
-function sourcesOf(data: Data): IconSources {
-  return {
-    own: iconsOf(data),
-    rules: rulesOf(data).map((placed) => compileRule(placed.rule)),
-    extensions: extensionsOf(data),
-    defaults: defaultsOf(data),
-  };
-}
-
 export default class AnotherIconizePlugin extends Plugin {
-  readonly store = new Store({ read: () => this.readFile(), write: (data) => this.saveData(data) });
-  /** What decides the icons, as the store last had it */
+  readonly store = new Store({ read: () => this.readFile(), write: (data) => this.saveData(data) }, () => this.understand());
+  /** What decides the icons, as the store has it */
   private sources: IconSources = sourcesOf({});
   private readonly explorer = new ExplorerIcons(this.app, (file) => this.iconOf(file));
   private readonly requestDraw = debounce(() => this.explorer.drawAll(), 50, true);
+  private readonly requestDrawNew = debounce(() => this.explorer.drawNew(), 50, true);
+  /** The paths of items that were made, and are to be drawn */
+  private readonly made = new Set<string>();
+  private readonly requestDrawMade = debounce(() => {
+    this.explorer.drawPaths([...this.made]);
+    this.made.clear();
+  }, 50);
+  /** Renames that are to move icons, as old and new paths */
+  private renames: [string, string][] = [];
   private tab: IconSettingTab | null = null;
 
   override async onload(): Promise<void> {
@@ -35,31 +37,24 @@ export default class AnotherIconizePlugin extends Plugin {
     this.addSettingTab(this.tab);
     this.registerEvent(this.app.workspace.on("file-menu", (menu, file) => this.addMenuItems(menu, [file])));
     this.registerEvent(this.app.workspace.on("files-menu", (menu, files) => this.addMenuItems(menu, files)));
-    this.addCommand({
-      id: "change-icon-of-current-file",
-      name: "Change icon of the current file",
-      checkCallback: (checking) => {
-        const file = this.app.workspace.getActiveFile();
-        if (file === null) {
-          return false;
-        }
-        if (!checking) {
-          this.pickIcon((icon) => void this.changeIcons((data) => setIcons(data, [file.path], icon)));
-        }
-        return true;
-      },
-    });
+    this.registerEvent(this.app.vault.on("rename", (file, oldPath) => this.renamed(file, oldPath)));
     this.app.workspace.onLayoutReady(() => {
-      this.explorer.drawAll();
       // Only from here on: while Obsidian opens a vault it tells of every file as one that was made
-      this.registerEvent(this.app.workspace.on("layout-change", () => this.requestDraw()));
-      this.registerEvent(this.app.vault.on("create", () => this.requestDraw()));
-      this.registerEvent(this.app.vault.on("rename", (file, oldPath) => this.renamed(file, oldPath)));
+      this.registerEvent(
+        this.app.vault.on("create", (file) => {
+          this.made.add(file.path);
+          this.requestDrawMade();
+        }),
+      );
+      this.registerEvent(this.app.workspace.on("layout-change", () => this.requestDrawNew()));
+      this.explorer.drawAll();
     });
   }
 
   override onunload(): void {
     this.requestDraw.cancel();
+    this.requestDrawNew.cancel();
+    this.requestDrawMade.cancel();
     this.explorer.clear();
   }
 
@@ -82,59 +77,60 @@ export default class AnotherIconizePlugin extends Plugin {
   private async readFile(): Promise<Data | null> {
     const { adapter } = this.app.vault;
     const path = this.dataPath();
-    if (!(await adapter.exists(path))) {
-      return null;
+    let text: string;
+    try {
+      text = await adapter.read(path);
+    } catch (error) {
+      // No file is the plugin as it comes. A file that is there and cannot be read is not.
+      if (!(await adapter.exists(path))) {
+        return null;
+      }
+      throw error;
     }
-    const parsed: unknown = JSON.parse(await adapter.read(path));
+    const parsed: unknown = JSON.parse(text);
     if (!isRecord(parsed)) {
       throw new Error("It holds no JSON object.");
     }
     return parsed;
   }
 
-  /** Reads the settings file anew, and draws the icons anew if it holds something else now */
-  async reload(): Promise<void> {
+  /** Reads the settings file anew, and shows what it holds */
+  private async reload(): Promise<void> {
     try {
-      if (await this.store.reload()) {
-        this.understand();
-        this.requestDraw();
-        this.tab?.refresh();
-      }
+      await this.store.reload();
+      this.tab?.show();
     } catch (error) {
       new Notice(`The settings file of another-iconize could not be read, so the icons stay as they were. ${reason(error)}`);
     }
   }
 
-  /**
-   * Makes a change to the settings file and draws the icons anew. Gives what
-   * the change came to, or null if the file could not be read.
-   */
-  async change(change: (data: Data) => Data | null): Promise<Outcome | null> {
+  /** Makes a change to the settings file, and shows what the file holds then */
+  async change(change: (data: Data) => Data | null, failed = NOT_SAVED): Promise<void> {
     try {
-      const outcome = await this.store.update(change);
-      this.understand();
-      this.requestDraw();
-      return outcome;
+      if ((await this.store.update(change)) === "stale") {
+        new Notice(STALE);
+      }
+      this.tab?.show();
     } catch (error) {
-      new Notice(`The change was not saved, because the settings file of another-iconize could not be read. ${reason(error)}`);
-      return null;
+      new Notice(`${failed} ${reason(error)}`);
+      // The settings may show what was not saved
+      this.tab?.update();
     }
   }
 
-  /** A change to the icons of single files and folders, made outside the settings tab, which shows how many there are */
-  private async changeIcons(change: (data: Data) => Data | null): Promise<void> {
-    await this.change(change);
-    this.tab?.refresh();
-  }
-
-  /** Takes in what the store has now */
+  /** Takes in what the store holds now, and draws the icons anew */
   private understand(): void {
     this.sources = sourcesOf(this.store.data);
+    this.requestDraw();
   }
 
   /** The icon that a file or folder shows, or null for none */
-  iconOf(file: TAbstractFile): string | null {
-    return chooseIcon(this.sources, file.path, file instanceof TFolder, file instanceof TFile ? file.extension : "");
+  private iconOf(file: TAbstractFile): string | null {
+    const folder = file instanceof TFolder;
+    if (folder && file.isRoot()) {
+      return null;
+    }
+    return chooseIcon(this.sources, file.path, folder, file instanceof TFile ? file.extension : "");
   }
 
   /** Opens the list of icons, and hands on the one that is chosen */
@@ -142,15 +138,22 @@ export default class AnotherIconizePlugin extends Plugin {
     new IconPicker(this.app, choose).open();
   }
 
+  /** Obsidian tells of what is inside a renamed folder too, one after the other. They move their icons in one change. */
   private renamed(file: TAbstractFile, oldPath: string): void {
-    this.requestDraw();
-    // Obsidian tells of what is inside a renamed folder too. Only a rename that moves icons is written.
-    const moves = [...this.sources.own.keys()].some((path) => path === oldPath || path.startsWith(`${oldPath}/`));
-    if (moves) {
-      void this.changeIcons((data) => moveIcons(data, oldPath, file.path));
+    if (this.renames.push([oldPath, file.path]) === 1) {
+      queueMicrotask(() => void this.moveRenamed());
     }
   }
 
+  /** Moves the icons of what was renamed, as the file has them, to the new paths, and draws what was renamed */
+  private async moveRenamed(): Promise<void> {
+    const renames = this.renames;
+    this.renames = [];
+    await this.change((data) => renames.reduce((now, [from, to]) => moveIcons(now, from, to), data), NOT_MOVED);
+    this.explorer.drawPaths(renames.map(([, to]) => to));
+  }
+
+  /** Change icon and Reset icon in the menu of files and folders, also the one of the open file */
   private addMenuItems(menu: Menu, files: TAbstractFile[]): void {
     const paths = files.filter((file) => !(file instanceof TFolder && file.isRoot())).map((file) => file.path);
     if (paths.length === 0) {
@@ -161,7 +164,7 @@ export default class AnotherIconizePlugin extends Plugin {
         .setSection("action")
         .setTitle("Change icon")
         .setIcon("lucide-smile-plus")
-        .onClick(() => this.pickIcon((icon) => void this.changeIcons((data) => setIcons(data, paths, icon)))),
+        .onClick(() => this.pickIcon((icon) => void this.change((data) => setIcons(data, paths, icon)))),
     );
     if (paths.some((path) => this.sources.own.has(path))) {
       menu.addItem((item) =>
@@ -169,7 +172,7 @@ export default class AnotherIconizePlugin extends Plugin {
           .setSection("action")
           .setTitle("Reset icon")
           .setIcon("lucide-rotate-ccw")
-          .onClick(() => void this.changeIcons((data) => removeIcons(data, paths))),
+          .onClick(() => void this.change((data) => removeIcons(data, paths))),
       );
     }
   }

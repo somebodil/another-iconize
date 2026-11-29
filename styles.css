@@ -1,9 +1,9 @@
-/* The icon before the name of a file or folder in the file explorer. */
+/* The icon before the name of a file or folder in the file explorer. Obsidian sizes its icons by the two variables. */
 .another-iconize-icon {
+  --icon-size: var(--icon-s);
+  --icon-stroke: var(--icon-s-stroke-width);
   display: flex;
   flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
   align-self: center;
   margin-inline-end: var(--size-4-1);
   color: var(--icon-color);
@@ -12,12 +12,6 @@
 /* An icon that this Obsidian does not have takes no room. */
 .another-iconize-icon:empty {
   display: none;
-}
-
-.another-iconize-icon svg {
-  width: var(--icon-s);
-  height: var(--icon-s);
-  stroke-width: var(--icon-s-stroke-width);
 }
 
 /* An emoji, or other characters, in place of an icon. */
@@ -40,14 +34,12 @@
  * icon of a kind of item or of an extension stays beside it, as a toggle
  * does.
  */
-.is-phone .modal .setting-item.another-iconize-kind,
-.is-phone .modal .setting-item.another-iconize-extension {
+.is-phone .modal .setting-item.another-iconize-icon-row {
   flex-direction: row;
   align-items: center;
 }
 
-.is-phone .modal .setting-item.another-iconize-kind .setting-item-control,
-.is-phone .modal .setting-item.another-iconize-extension .setting-item-control {
+.is-phone .modal .setting-item.another-iconize-icon-row .setting-item-control {
   flex: 0 1 auto;
   width: auto;
 }
@@ -86,17 +78,14 @@
 }
 
 .another-iconize-suggestion-icon {
+  --icon-size: var(--icon-m);
+  --icon-stroke: var(--icon-m-stroke-width);
   display: flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
   width: var(--icon-m);
   color: var(--icon-color);
-}
-
-.another-iconize-suggestion-icon svg {
-  width: var(--icon-m);
-  height: var(--icon-m);
 }
 
 .another-iconize-suggestion-icon .another-iconize-text {

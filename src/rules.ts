@@ -1,4 +1,4 @@
-import type { Rule } from "./data.ts";
+import type { Rule, Target } from "./data.ts";
 
 /**
  * A pattern in which these stand for something:
@@ -82,38 +82,34 @@ function translate(pattern: string): string {
 
 /** A rule made ready to be tried on many items */
 export interface CompiledRule {
-  /** Null for a pattern that cannot be used, which then matches nothing */
-  regExp: RegExp | null;
+  regExp: RegExp;
   /** True if the pattern is tried on the whole path, false if on the name of the item */
   onPath: boolean;
-  rule: Rule;
+  target: Target;
+  icon: string;
 }
 
-export function compileRule(rule: Rule): CompiledRule {
-  // A `/` at the start stands for the top of the vault, where every path starts anyway
-  const pattern = rule.pattern.startsWith("/") ? rule.pattern.slice(1) : rule.pattern;
-  const onPath = rule.pattern.includes("/");
-  let regExp: RegExp | null = null;
-  if (pattern !== "") {
+/** The rules made ready, in their order. A rule whose pattern is empty or cannot be used, as `[z-a]`, matches nothing and is left out. */
+export function compileRules(rules: readonly Rule[]): CompiledRule[] {
+  const compiled: CompiledRule[] = [];
+  for (const { pattern, target, icon } of rules) {
+    // A `/` at the start stands for the top of the vault, where every path starts anyway
+    const body = pattern.startsWith("/") ? pattern.slice(1) : pattern;
+    if (body === "") {
+      continue;
+    }
     try {
-      regExp = patternToRegExp(pattern);
+      compiled.push({ regExp: patternToRegExp(body), onPath: pattern.includes("/"), target, icon });
     } catch {
-      // A range the wrong way round, as `[z-a]`
+      // A range the wrong way round
     }
   }
-  return { regExp, onPath, rule };
+  return compiled;
 }
 
 /** The icon of the first rule that matches the item, which may be empty for no icon, or undefined if no rule matches */
 export function iconByRules(rules: readonly CompiledRule[], path: string, isFolder: boolean): string | undefined {
   const name = path.slice(path.lastIndexOf("/") + 1);
-  for (const { regExp, onPath, rule } of rules) {
-    if (regExp === null || (rule.target === "folders" && !isFolder) || (rule.target === "files" && isFolder)) {
-      continue;
-    }
-    if (regExp.test(onPath ? path : name)) {
-      return rule.icon;
-    }
-  }
-  return undefined;
+  const other = isFolder ? "files" : "folders";
+  return rules.find((rule) => rule.target !== other && rule.regExp.test(rule.onPath ? path : name))?.icon;
 }

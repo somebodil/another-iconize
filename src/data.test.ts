@@ -8,7 +8,6 @@ import {
   extensionsOf,
   iconsOf,
   moveIcons,
-  moveRule,
   placeRule,
   removeExtensions,
   removeIcons,
@@ -75,11 +74,11 @@ describe("rules", () => {
     const changed = changeRule(data, first, { ...folderRule, icon: "lucide-folder-open" });
     assert.ok(changed !== null);
     assert.deepEqual((changed.rules as unknown[])[1], { ...folderRule, icon: "lucide-folder-open" });
-    const moved = moveRule(data, second, -1);
+    const moved = placeRule(data, second, 0);
     assert.ok(moved !== null);
     assert.deepEqual(moved.rules, [later, pdfRule, folderRule]);
-    // Up from the top: nothing changes
-    assert.equal(moveRule(data, first, -1), data);
+    // To where it is: nothing changes
+    assert.equal(placeRule(data, first, 0), data);
     const removed = removeRule(data, first);
     assert.deepEqual(removed?.rules, [later, pdfRule]);
   });
@@ -96,7 +95,7 @@ describe("rules", () => {
     const now = { rules: [pdfRule] };
     assert.equal(changeRule(now, seen, folderRule), null);
     assert.equal(removeRule(now, seen), null);
-    assert.equal(moveRule(now, seen, -1), null);
+    assert.equal(placeRule(now, seen, 0), null);
   });
 });
 
@@ -147,10 +146,10 @@ describe("extensions", () => {
 
   it("gives extensions an icon, also in place of one written in another way, and takes it away", () => {
     const data = { extensions: { PNG: "old", ts: "code" } };
-    const set = setExtensions(data, [".png", "JS"], "x");
+    const set = setExtensions(data, ["png", "js"], "x");
     assert.deepEqual(set, { extensions: { js: "x", png: "x", ts: "code" } });
-    assert.deepEqual(removeExtensions(set, ["png", "TS"]), { extensions: { js: "x" } });
+    assert.deepEqual(removeExtensions(set, ["png", "ts"]), { extensions: { js: "x" } });
+    assert.deepEqual(removeExtensions({ extensions: { ".Md": "pen", js: "x" } }, ["md"]), { extensions: { js: "x" } });
     assert.equal(removeExtensions(set, ["md"]), set);
-    assert.equal(setExtensions(set, ["", "."], "y"), set);
   });
 });

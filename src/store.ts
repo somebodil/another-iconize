@@ -30,12 +30,17 @@ export type Outcome =
 export class Store {
   /** What the file held when it was last read or written */
   data: Data = {};
+  /** The same as JSON, which tells whether the file holds something else */
+  json = "{}";
   private readonly file: DataFile;
+  /** Told whenever the store holds something else than before */
+  private readonly changed: () => void;
   /** One read or change after the other, so that no change is made to what another one is about to replace */
   private queue: Promise<unknown> = Promise.resolve();
 
-  constructor(file: DataFile) {
+  constructor(file: DataFile, changed: () => void) {
     this.file = file;
+    this.changed = changed;
   }
 
   private enqueue<T>(task: () => Promise<T>): Promise<T> {
@@ -44,12 +49,20 @@ export class Store {
     return run;
   }
 
-  /** Reads the file anew. True if it holds something else than what was read before. */
-  reload(): Promise<boolean> {
+  /** Takes what the file holds, and tells if that is something else */
+  private take(data: Data, json: string): void {
+    if (json !== this.json) {
+      this.data = data;
+      this.json = json;
+      this.changed();
+    }
+  }
+
+  /** Reads the file anew */
+  reload(): Promise<void> {
     return this.enqueue(async () => {
-      const before = JSON.stringify(this.data);
-      this.data = (await this.file.read()) ?? {};
-      return JSON.stringify(this.data) !== before;
+      const data = (await this.file.read()) ?? {};
+      this.take(data, JSON.stringify(data));
     });
   }
 
@@ -60,16 +73,20 @@ export class Store {
   update(change: (data: Data) => Data | null): Promise<Outcome> {
     return this.enqueue(async () => {
       const now = (await this.file.read()) ?? {};
-      this.data = now;
+      const nowJson = JSON.stringify(now);
       const changed = change(now);
-      if (changed === null) {
-        return "stale";
+      const changedJson = changed === null || changed === now ? nowJson : JSON.stringify(changed);
+      if (changed === null || changedJson === nowJson) {
+        this.take(now, nowJson);
+        return changed === null ? "stale" : "same";
       }
-      if (JSON.stringify(changed) === JSON.stringify(now)) {
-        return "same";
+      try {
+        await this.file.write(changed);
+      } catch (error) {
+        this.take(now, nowJson);
+        throw error;
       }
-      await this.file.write(changed);
-      this.data = changed;
+      this.take(changed, changedJson);
       return "written";
     });
   }

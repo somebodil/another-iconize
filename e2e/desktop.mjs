@@ -176,6 +176,11 @@ try {
   }), icons);
   check("loading wrote nothing", readFileSync(dataFile, "utf8") === firstText, readFileSync(dataFile, "utf8"));
   await page.screenshot(join(work, "1-loaded.png"));
+  const size = await page.eval(`(() => {
+    const svg = document.querySelector(".another-iconize-icon svg");
+    return { width: svg?.getBoundingClientRect().width, small: parseFloat(getComputedStyle(document.body).getPropertyValue("--icon-s")) };
+  })()`);
+  check("icons have the size of the small icons of Obsidian", size.width === size.small, size);
 
   // A new folder gets the icon of folders at once
   await page.eval(`app.vault.createFolder("New").then(() => true)`);
@@ -260,7 +265,7 @@ try {
   const emoji = await page.eval(`(async () => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const plugin = app.plugins.plugins["another-iconize"];
-    plugin.pickIcon((icon) => void plugin.changeIcons((d) => ({ ...d, icons: { ...d.icons, Empty: icon } })));
+    plugin.pickIcon((icon) => void plugin.change((d) => ({ ...d, icons: { ...d.icons, Empty: icon } })));
     let input = null;
     for (let i = 0; i < 30 && !input; i++) { await sleep(100); input = document.querySelector(".another-iconize-picker .prompt-input"); }
     if (!input) return "no picker: " + [...document.querySelectorAll(".modal-container")].map((m) => m.textContent.slice(0, 60)).join(" | ");
@@ -311,7 +316,7 @@ try {
   const none = await page.eval(`(async () => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const plugin = app.plugins.plugins["another-iconize"];
-    plugin.pickIcon((icon) => void plugin.changeIcons((d) => ({ ...d, icons: { ...d.icons, "A1/keep.md": icon } })));
+    plugin.pickIcon((icon) => void plugin.change((d) => ({ ...d, icons: { ...d.icons, "A1/keep.md": icon } })));
     let input = null;
     for (let i = 0; i < 30 && !input; i++) { await sleep(100); input = document.querySelector(".another-iconize-picker .prompt-input"); }
     if (!input) return "no picker";
@@ -326,6 +331,13 @@ try {
   })()`);
   icons = await wait("no icon", (s) => s["A1/keep.md"] === null);
   check("No icon comes first in the list, and gives a file no icon, whatever its kind has", none === "No icon / No icon" && data().icons["A1/keep.md"] === "" && icons["A1/keep.md"] === null, { none, own: data().icons, shown: icons["A1/keep.md"] });
+
+  // An icon for a path that is not in the vault when it is given, and is when the settings open
+  await page.eval(`(async () => {
+    await app.plugins.plugins["another-iconize"].change((d) => ({ ...d, icons: { ...d.icons, Ghost: "lucide-ghost" } }));
+    await app.vault.createFolder("Ghost");
+    return true;
+  })()`);
 
   // The settings tab
   const opened = await page.eval(`(async () => {
@@ -364,6 +376,13 @@ try {
   log("settings:", JSON.stringify(opened));
   await page.screenshotOf("Settings", join(work, "3-settings.png"));
   check("the tab shows how icons are chosen, and the icon of each kind", ["How icons are chosen", "How rules work", "Folders", "Notes", "Images", "Other files"].every((name) => opened.includes(name)), opened);
+  const ownRow = () =>
+    page.eval(`(() => {
+      const row = window.__t.row("2 files and folders have an icon of their own") ?? window.__t.row("1 file or folder has an icon of its own");
+      return row ? { desc: row.querySelector(".setting-item-description")?.textContent ?? "", remove: [...row.querySelectorAll("button")].some((b) => b.textContent === "Remove those") } : null;
+    })()`);
+  const ghost = await ownRow();
+  check("an icon whose path is in the vault again is not taken for one of a path that is gone", ghost !== null && !ghost.desc.includes("not in the vault") && !ghost.remove, ghost);
 
   // A kind of item gets no icon from its row, and its icon back
   const noNotes = await page.eval(`(async () => {
@@ -404,16 +423,12 @@ try {
   check("extensions are added with an icon", extensions.add && extensions.first === "braces" && same(data().extensions, { json: "lucide-braces", ts: "lucide-braces" }) && extensions.names.includes("ts") && extensions.names.includes("json"), { extensions, file: data().extensions });
   icons = await wait("icons of extensions", (s) => s["src/x.ts"] === "lucide-braces" && s["src/y.json"] === "lucide-braces");
   check("and their files show it, in place of the icon of their kind", icons["src/x.ts"] === "lucide-braces" && icons["src/y.json"] === "lucide-braces" && icons["media/pic.png"] === "lucide-image", icons);
-  const extensionDeleted = await page.eval(`(async () => {
-    const t = window.__t;
-    const del = [...window.__settingsDoc.querySelectorAll(".mod-settings .clickable-icon")].filter((b) => b.getAttribute("aria-label") === "Delete extension");
-    if (del.length > 0) { del[0].click(); await t.sleep(600); return "button"; }
-    const list = app.setting.activeTab.getSettingDefinitions().find((d) => d.type === "list" && d.heading === "Extensions");
-    list.onDelete(0);
-    await t.sleep(600);
-    return "onDelete";
+  await page.eval(`(async () => {
+    app.setting.activeTab.getSettingDefinitions().find((d) => d.type === "list" && d.heading === "Extensions").onDelete(0);
+    await window.__t.sleep(600);
+    return true;
   })()`);
-  check(`an extension is deleted (${extensionDeleted})`, same(data().extensions, { ts: "lucide-braces" }), data().extensions);
+  check("an extension is deleted", same(data().extensions, { ts: "lucide-braces" }), data().extensions);
   icons = await wait("json as before", (s) => s["src/y.json"] === "lucide-file");
   check("and its files show the icon of their kind again", icons["src/y.json"] === "lucide-file" && icons["src/x.ts"] === "lucide-braces", icons);
 
@@ -452,34 +467,56 @@ try {
   check("Add rule adds one, and its pattern, kind and icon are saved as they are changed", rules.add && rules.afterAdd.includes("Rule 1") && rules.first === "calendar" && rules.drawn && same(data().rules, [{ pattern: "2026", target: "all", icon: "lucide-calendar" }, { pattern: "20*", target: "folders", icon: "lucide-star" }]), { rules, file: data().rules });
   icons = await wait("rules", (s) => s["2026"] === "lucide-calendar");
   check("a rule comes before the icon of a kind, and the first rule that matches before the others", icons["2026"] === "lucide-calendar" && icons.A1 === "lucide-folder", icons);
-  // Move the second rule up, in the way that each Obsidian has: with a button before 1.13, with onReorder after
-  const moved = await page.eval(`(async () => {
-    const t = window.__t;
-    const up = [...window.__settingsDoc.querySelectorAll(".mod-settings .clickable-icon")].filter((b) => b.getAttribute("aria-label") === "Move up");
-    if (up.length > 0) { up[up.length - 1].click(); await t.sleep(600); return "button"; }
-    const list = app.setting.activeTab.getSettingDefinitions().find((d) => d.type === "list" && d.heading === "Rules");
-    list.onReorder(1, 0);
-    await t.sleep(600);
-    return "onReorder";
+  // Move the second rule up, as dragging it does
+  await page.eval(`(async () => {
+    app.setting.activeTab.getSettingDefinitions().find((d) => d.type === "list" && d.heading === "Rules").onReorder(1, 0);
+    await window.__t.sleep(600);
+    return true;
   })()`);
-  check(`a rule moves up (${moved})`, data().rules[0].pattern === "20*" && data().rules[1].pattern === "2026", data().rules);
+  check("a rule moves up", data().rules[0].pattern === "20*" && data().rules[1].pattern === "2026", data().rules);
   icons = await wait("moved rule", (s) => s["2026"] === "lucide-star");
   check("moved before the other, the rule gives its icon", icons["2026"] === "lucide-star", icons["2026"]);
-  const deleted = await page.eval(`(async () => {
-    const t = window.__t;
-    const del = [...window.__settingsDoc.querySelectorAll(".mod-settings .clickable-icon")].filter((b) => b.getAttribute("aria-label") === "Delete rule");
-    if (del.length > 0) { del[0].click(); await t.sleep(600); return "button"; }
-    const list = app.setting.activeTab.getSettingDefinitions().find((d) => d.type === "list" && d.heading === "Rules");
-    list.onDelete(0);
-    await t.sleep(600);
-    return "onDelete";
+  await page.eval(`(async () => {
+    app.setting.activeTab.getSettingDefinitions().find((d) => d.type === "list" && d.heading === "Rules").onDelete(0);
+    await window.__t.sleep(600);
+    return true;
   })()`);
-  check(`a rule is deleted (${deleted})`, same(data().rules, [{ pattern: "2026", target: "all", icon: "lucide-calendar" }]), data().rules);
+  check("a rule is deleted", same(data().rules, [{ pattern: "2026", target: "all", icon: "lucide-calendar" }]), data().rules);
   // A change from outside while the tab is open shows in it
   writeFileSync(dataFile, asObsidianWrites({ ...data(), rules: [...data().rules, { pattern: "*.md", target: "files", icon: "lucide-pencil" }] }));
   await sleep(2000);
   const afterOutside = await page.eval(`window.__t.names()`);
   check("a rule added outside shows in the open tab", afterOutside.includes("Rule 2"), afterOutside);
+  // A pattern is being typed when a change from outside comes in
+  await page.eval(`(() => {
+    const input = window.__settingsDoc.querySelector(".mod-settings .another-iconize-rule input[type=text]");
+    input.value = "2026x";
+    window.__t.fire(input, "input");
+    return true;
+  })()`);
+  writeFileSync(dataFile, asObsidianWrites({ ...data(), extensions: { ...data().extensions, txt: "lucide-scroll" } }));
+  await sleep(2500);
+  const both = await page.eval(`(() => ({ names: window.__t.names(), pattern: window.__settingsDoc.querySelector(".mod-settings .another-iconize-rule input[type=text]")?.value }))()`);
+  check("a pattern that was being typed and a change from outside are both saved, and both show", data().rules[0]?.pattern === "2026x" && data().extensions?.txt === "lucide-scroll" && both.names.includes("txt") && both.pattern === "2026x", { both, file: data() });
+  // The folder goes, and its icon stays in the file: the settings tell of it when they open, and take it out
+  const gone = await page.eval(`(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    await app.vault.delete(app.vault.getAbstractFileByPath("Ghost"), true);
+    app.setting.close();
+    await sleep(300);
+    app.setting.open();
+    app.setting.openTabById("another-iconize");
+    await sleep(800);
+    const doc = app.setting.popout?.win?.document ?? document;
+    window.__settingsDoc = doc;
+    const row = [...doc.querySelectorAll(".mod-settings .setting-item")].find((r) => r.querySelector(".setting-item-name")?.textContent.includes("an icon of their own"));
+    const desc = row?.querySelector(".setting-item-description")?.textContent ?? "";
+    const remove = [...(row?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Remove those");
+    remove?.click();
+    await sleep(600);
+    return { desc, remove: !!remove };
+  })()`);
+  check("an icon for a path that is gone is told of when the settings open, and Remove those takes out only that", gone.remove && gone.desc.includes("1 of them is for a path that is not in the vault") && !("Ghost" in data().icons) && "A1/keep.md" in data().icons, { gone, icons: data().icons });
   await page.screenshotOf("Settings", join(work, "4-settings-changed.png"));
   await page.eval(`(() => { app.setting.close(); return true; })()`);
   icons = await wait("md rule", (s) => s["2026/d.md"] === "lucide-pencil");
@@ -509,9 +546,23 @@ try {
   })()`);
   check("an icon that Obsidian does not have shows nothing and takes no room", unknown !== null && unknown.children === 0 && unknown.text === "" && unknown.display === "none", unknown);
 
-  // The command
-  const command = await page.eval(`(() => Object.keys(app.commands.commands).filter((id) => id.startsWith("another-iconize:")))()`);
-  check("the command is there", same(command, ["another-iconize:change-icon-of-current-file"]), command);
+  // The menu of the open file, behind More options in the header of its tab, has the same items
+  const more = await page.eval(`(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const leaf = app.workspace.getLeaf(true);
+    await leaf.openFile(app.vault.getAbstractFileByPath("2026/d.md"));
+    await sleep(500);
+    const button = leaf.view.containerEl.querySelector('.view-action[aria-label="More options"]');
+    if (!button) return { noButton: true };
+    button.click();
+    await sleep(300);
+    const titles = [...document.querySelectorAll(".menu .menu-item")].map((el) => el.textContent);
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    return { titles };
+  })()`);
+  check("the menu of the open file has Change icon and Reset icon", ["Change icon", "Reset icon"].every((title) => more.titles?.includes(title)), more);
+  const commands = await page.eval(`(() => Object.keys(app.commands.commands).filter((id) => id.startsWith("another-iconize:")))()`);
+  check("the plugin adds no command", commands.length === 0, commands);
   const errors = await page.eval(`(() => (window.__errors ?? []).length)()`);
   log("errors seen:", errors);
 } catch (error) {
