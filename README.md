@@ -15,12 +15,22 @@ What sets it apart is how it keeps its settings:
 
 ## Installation
 
+another-iconize is in the [community plugin directory](https://community.obsidian.md/plugins/another-iconize) of Obsidian.
+
+1. In Obsidian, go to **Settings → Community plugins**. If Restricted mode is on, select **Exit Restricted mode**.
+2. Select **Browse** and search for **another-iconize**.
+3. Select **Install**, and then **Enable**.
+
+To update, select **Check for updates** in **Settings → Community plugins**, and then **Update**. The icons are kept in `data.json` in the folder of the plugin, which an update does not touch, so they stay.
+
+### By hand
+
 1. Download `main.js`, `manifest.json`, and `styles.css` from the [latest release](https://github.com/somebodil/another-iconize/releases/latest).
 2. In your vault, create the folder `.obsidian/plugins/another-iconize/` and put the three files in it. `.obsidian` is a hidden folder.
 3. Restart Obsidian.
 4. Go to **Settings → Community plugins** and switch on **another-iconize** in the list of installed plugins.
 
-To update, replace the three files with the ones from a newer release and restart Obsidian. The icons are kept in `data.json` in the same folder, which a release does not have, so they stay.
+To update, replace the three files with the ones from a newer release and restart Obsidian.
 
 ## Getting started
 
