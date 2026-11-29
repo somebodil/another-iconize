@@ -1,7 +1,7 @@
 {
   "id": "another-iconize",
   "name": "another-iconize",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minAppVersion": "1.13.4",
   "description": "Show icons for files and folders in the file explorer: by kind and extension, by rules, or one by one. They stay right when the vault is synced.",
   "author": "somebodil",

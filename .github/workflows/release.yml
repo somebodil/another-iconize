@@ -27,14 +27,11 @@ jobs:
       - run: npm run check
       - run: npm run build
       # GitHub attests the files of a public repository only, unless the account has Enterprise Cloud.
-      # It is asked here and not taken from the push, so that a run started again after the repository
-      # was made public attests the files too.
-      - if: github.ref_type == 'tag'
-        id: repository
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: echo "public=$(gh api "repos/$GITHUB_REPOSITORY" --jq '.private | not')" >> "$GITHUB_OUTPUT"
-      - if: github.ref_type == 'tag' && steps.repository.outputs.public == 'true'
+      # The attestation goes into the public transparency log, which the community directory of Obsidian
+      # checks, when the event of the run says that the repository is public. A run started again keeps
+      # the event of its first run: after the repository was made public, start a new run on the tag
+      # (Run workflow), not the old run again.
+      - if: github.ref_type == 'tag' && github.event.repository.visibility == 'public'
         uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
