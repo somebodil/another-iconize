@@ -1,9 +1,9 @@
 {
   "id": "another-iconize",
   "name": "another-iconize",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "minAppVersion": "1.5.12",
-  "description": "Icons for files and folders in the file explorer, by rules or one by one, that stay right when the vault is synced.",
+  "description": "Icons for files and folders in the file explorer, by kind, extension, rule, or one by one, that stay right when the vault is synced.",
   "author": "somebodil",
   "authorUrl": "https://github.com/somebodil",
   "isDesktopOnly": false

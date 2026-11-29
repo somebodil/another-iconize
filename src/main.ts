@@ -1,8 +1,9 @@
-import { debounce, type Menu, normalizePath, Notice, Plugin, type TAbstractFile, TFolder } from "obsidian";
-import { type Data, iconsOf, isRecord, moveIcons, removeIcons, rulesOf, setIcons } from "./data.ts";
+import { debounce, type Menu, normalizePath, Notice, Plugin, type TAbstractFile, TFile, TFolder } from "obsidian";
+import { chooseIcon, type IconSources } from "./choose.ts";
+import { type Data, defaultsOf, extensionsOf, iconsOf, isRecord, moveIcons, removeIcons, rulesOf, setIcons } from "./data.ts";
 import { ExplorerIcons } from "./explorer.ts";
 import { IconPicker } from "./picker.ts";
-import { type CompiledRule, compileRule, iconByRules } from "./rules.ts";
+import { compileRule } from "./rules.ts";
 import { IconSettingTab } from "./settings-tab.ts";
 import { type Outcome, Store } from "./store.ts";
 
@@ -10,11 +11,20 @@ function reason(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** What decides the icons, as the settings file has it */
+function sourcesOf(data: Data): IconSources {
+  return {
+    own: iconsOf(data),
+    rules: rulesOf(data).map((placed) => compileRule(placed.rule)),
+    extensions: extensionsOf(data),
+    defaults: defaultsOf(data),
+  };
+}
+
 export default class AnotherIconizePlugin extends Plugin {
   readonly store = new Store({ read: () => this.readFile(), write: (data) => this.saveData(data) });
-  /** The icons of single files and folders, as the store last had them */
-  private icons = new Map<string, string>();
-  private rules: CompiledRule[] = [];
+  /** What decides the icons, as the store last had it */
+  private sources: IconSources = sourcesOf({});
   private readonly explorer = new ExplorerIcons(this.app, (file) => this.iconOf(file));
   private readonly requestDraw = debounce(() => this.explorer.drawAll(), 50, true);
   private tab: IconSettingTab | null = null;
@@ -119,13 +129,12 @@ export default class AnotherIconizePlugin extends Plugin {
 
   /** Takes in what the store has now */
   private understand(): void {
-    this.icons = iconsOf(this.store.data);
-    this.rules = rulesOf(this.store.data).map((placed) => compileRule(placed.rule));
+    this.sources = sourcesOf(this.store.data);
   }
 
-  /** The icon that a file or folder shows: its own, or else the one of the first rule that matches it */
+  /** The icon that a file or folder shows, or null for none */
   iconOf(file: TAbstractFile): string | null {
-    return this.icons.get(file.path) ?? iconByRules(this.rules, file.path, file instanceof TFolder);
+    return chooseIcon(this.sources, file.path, file instanceof TFolder, file instanceof TFile ? file.extension : "");
   }
 
   /** Opens the list of icons, and hands on the one that is chosen */
@@ -136,7 +145,7 @@ export default class AnotherIconizePlugin extends Plugin {
   private renamed(file: TAbstractFile, oldPath: string): void {
     this.requestDraw();
     // Obsidian tells of what is inside a renamed folder too. Only a rename that moves icons is written.
-    const moves = [...this.icons.keys()].some((path) => path === oldPath || path.startsWith(`${oldPath}/`));
+    const moves = [...this.sources.own.keys()].some((path) => path === oldPath || path.startsWith(`${oldPath}/`));
     if (moves) {
       void this.changeIcons((data) => moveIcons(data, oldPath, file.path));
     }
@@ -154,12 +163,12 @@ export default class AnotherIconizePlugin extends Plugin {
         .setIcon("lucide-smile-plus")
         .onClick(() => this.pickIcon((icon) => void this.changeIcons((data) => setIcons(data, paths, icon)))),
     );
-    if (paths.some((path) => this.icons.has(path))) {
+    if (paths.some((path) => this.sources.own.has(path))) {
       menu.addItem((item) =>
         item
           .setSection("action")
-          .setTitle("Remove icon")
-          .setIcon("lucide-eraser")
+          .setTitle("Reset icon")
+          .setIcon("lucide-rotate-ccw")
           .onClick(() => void this.changeIcons((data) => removeIcons(data, paths))),
       );
     }

@@ -2,7 +2,10 @@ import { type App, FuzzySuggestModal, type FuzzyMatch, getIconIds } from "obsidi
 import { renderIcon } from "./icon.ts";
 import { iconWords, isTextIcon } from "./names.ts";
 
-/** Finds an icon among the icons of Obsidian by its name, or takes an emoji that is typed in */
+/** The choice of no icon, which the list has first */
+const NONE = "";
+
+/** Finds an icon among the icons of Obsidian by its name, takes an emoji that is typed in, or no icon */
 export class IconPicker extends FuzzySuggestModal<string> {
   private readonly ids: string[];
   private readonly choose: (icon: string) => void;
@@ -23,16 +26,22 @@ export class IconPicker extends FuzzySuggestModal<string> {
 
   getItems(): string[] {
     const typed = this.typed();
-    return typed === null ? this.ids : [typed, ...this.ids];
+    return typed === null ? [NONE, ...this.ids] : [typed, NONE, ...this.ids];
   }
 
   getItemText(icon: string): string {
+    if (icon === NONE) {
+      return "No icon";
+    }
     return icon === this.typed() ? icon : iconWords(icon);
   }
 
   override renderSuggestion(match: FuzzyMatch<string>, el: HTMLElement): void {
     el.addClass("another-iconize-suggestion");
-    renderIcon(el.createDiv({ cls: "another-iconize-suggestion-icon" }), match.item);
+    const iconEl = el.createDiv({ cls: "another-iconize-suggestion-icon" });
+    if (match.item !== NONE) {
+      renderIcon(iconEl, match.item);
+    }
     super.renderSuggestion(match, el.createDiv({ cls: "another-iconize-suggestion-name" }));
   }
 

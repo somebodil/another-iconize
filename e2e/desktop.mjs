@@ -21,15 +21,20 @@ const dataFile = join(vault, dir, "data.json");
 for (const file of ["A/X/note.md", "A/keep.md", "B/note.md", "constructor/c.md", "2026/d.md", "notes (old)/e.md", "메모/data/f.md", "README.md"]) {
   write(file, `${file}\n`);
 }
+write("media/pic.png", Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"));
+write("media/doc.pdf", "%PDF-1.1\n%%EOF\n");
+write("src/x.ts", "export {};\n");
+write("src/y.json", "{}\n");
 mkdirSync(join(vault, "Empty"), { recursive: true });
 write(".obsidian/community-plugins.json", JSON.stringify(["another-iconize"]));
 // Menus that are drawn in the page, which the test can see and click. On a Mac, Obsidian otherwise uses those of the system.
-write(".obsidian/app.json", JSON.stringify({ nativeMenus: false }));
+// And files of every extension in the file explorer, as `.ts`.
+write(".obsidian/app.json", JSON.stringify({ nativeMenus: false, showUnsupportedFiles: true }));
 for (const file of ["main.js", "manifest.json", "styles.css"]) {
   write(`${dir}/${file}`, readFileSync(join(pluginDir, file)));
 }
 const asObsidianWrites = (data) => JSON.stringify(data, undefined, 2);
-const first = { icons: { "README.md": "📘", B: "lucide-star" }, rules: [{ pattern: "*", target: "folders", icon: "lucide-folder" }] };
+const first = { icons: { "README.md": "📘", B: "lucide-star" } };
 write(`${dir}/data.json`, asObsidianWrites(first));
 const firstText = readFileSync(dataFile, "utf8");
 mkdirSync(profile, { recursive: true });
@@ -163,21 +168,22 @@ try {
   };
 
   let icons = await shown();
-  check("folders take the icon of the rule, files have none, and own icons come first", same(icons, {
-    "2026": "lucide-folder", A: "lucide-folder", "A/X": "lucide-folder", "A/X/note.md": null, "A/keep.md": null, B: "lucide-star", "B/note.md": null,
-    Empty: "lucide-folder", "README.md": "📘 (text)", constructor: "lucide-folder", "constructor/c.md": null, "notes (old)": "lucide-folder", "notes (old)/e.md": null,
-    "2026/d.md": null, 메모: "lucide-folder", "메모/data": "lucide-folder", "메모/data/f.md": null,
+  check("folders and files show the icons of their kinds, and own icons come first", same(icons, {
+    "2026": "lucide-folder", A: "lucide-folder", "A/X": "lucide-folder", "A/X/note.md": "lucide-file-text", "A/keep.md": "lucide-file-text", B: "lucide-star", "B/note.md": "lucide-file-text",
+    Empty: "lucide-folder", "README.md": "📘 (text)", constructor: "lucide-folder", "constructor/c.md": "lucide-file-text", "notes (old)": "lucide-folder", "notes (old)/e.md": "lucide-file-text",
+    "2026/d.md": "lucide-file-text", 메모: "lucide-folder", "메모/data": "lucide-folder", "메모/data/f.md": "lucide-file-text",
+    media: "lucide-folder", "media/pic.png": "lucide-image", "media/doc.pdf": "lucide-book-open", src: "lucide-folder", "src/x.ts": "lucide-file", "src/y.json": "lucide-file",
   }), icons);
   check("loading wrote nothing", readFileSync(dataFile, "utf8") === firstText, readFileSync(dataFile, "utf8"));
   await page.screenshot(join(work, "1-loaded.png"));
 
-  // A new folder gets the icon of the rule at once
+  // A new folder gets the icon of folders at once
   await page.eval(`app.vault.createFolder("New").then(() => true)`);
   icons = await wait("new folder", (s) => s.New === "lucide-folder");
-  check("a new folder shows the icon of the rule without a reload", icons.New === "lucide-folder", icons.New);
+  check("a new folder shows the icon of folders without a reload", icons.New === "lucide-folder", icons.New);
   await page.eval(`app.vault.create("New/inside.md", "x").then(() => true)`);
-  icons = await wait("new file", (s) => "New/inside.md" in s);
-  check("a new file in it shows none", icons["New/inside.md"] === null, icons["New/inside.md"]);
+  icons = await wait("new file", (s) => s["New/inside.md"] === "lucide-file-text");
+  check("a new file in it shows the icon of notes", icons["New/inside.md"] === "lucide-file-text", icons["New/inside.md"]);
 
   // Renaming a folder that has an icon of its own moves the icon in the file
   await page.eval(`app.fileManager.renameFile(app.vault.getAbstractFileByPath("B"), "B2").then(() => true)`);
@@ -192,7 +198,7 @@ try {
   await page.eval(`app.fileManager.renameFile(app.vault.getAbstractFileByPath("A"), "A1").then(() => true)`);
   icons = await wait("rename A", (s) => s.A1 === "lucide-folder" && s["A1/X"] === "lucide-folder");
   await sleep(500);
-  check("a renamed folder without an icon of its own shows the icon of the rule, and so does what is in it", icons.A1 === "lucide-folder" && icons["A1/X"] === "lucide-folder", icons);
+  check("a renamed folder without an icon of its own shows the icon of folders, and so does what is in it", icons.A1 === "lucide-folder" && icons["A1/X"] === "lucide-folder", icons);
   check("and the file is not written", readFileSync(dataFile, "utf8") === before && statSync(dataFile).mtimeMs === mtime, statSync(dataFile).mtimeMs - mtime);
 
   // A deleted folder with an icon leaves the file alone
@@ -283,26 +289,46 @@ try {
   check("and a notice says why", notices.some((n) => n.startsWith("The change was not saved")), notices);
   icons = await shown();
   check("the icons stay as they were", icons["notes (old)"] === "lucide-archive" && icons.A1 === "lucide-folder", icons);
-  writeFileSync(dataFile, asObsidianWrites({ icons: { "notes (old)": "lucide-archive" }, rules: [{ pattern: "*", target: "folders", icon: "lucide-folder" }], later: { kept: 1 } }));
+  writeFileSync(dataFile, asObsidianWrites({ icons: { "notes (old)": "lucide-archive" }, later: { kept: 1 } }));
   icons = await wait("fixed", (s) => s["메모"] === "lucide-folder", 5000);
   check("once the file is right again, it is read", icons["메모"] === "lucide-folder", icons["메모"]);
 
-  // Remove icon in the menu
+  // Reset icon in the menu
   const removed = await page.eval(`(async () => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const item = app.workspace.getLeavesOfType("file-explorer")[0].view.fileItems["notes (old)"];
     item.selfEl.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 30, clientY: 30 }));
     await sleep(300);
-    const remove = [...document.querySelectorAll(".menu .menu-item")].find((el) => el.textContent === "Remove icon");
-    remove?.click();
+    const reset = [...document.querySelectorAll(".menu .menu-item")].find((el) => el.textContent === "Reset icon");
+    reset?.click();
     await sleep(600);
-    return !!remove;
+    return !!reset;
   })()`);
-  check("Remove icon takes the own icon away, and the rule shows again", removed && !("notes (old)" in data().icons) && (await shown())["notes (old)"] === "lucide-folder", data());
+  check("Reset icon takes the own icon away, and the icon of folders shows again", removed && !("notes (old)" in data().icons) && (await shown())["notes (old)"] === "lucide-folder", data());
   check("what the plugin does not know stays in the file", same(data().later, { kept: 1 }), data());
 
+  // No icon, for one file of a kind that has one
+  const none = await page.eval(`(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const plugin = app.plugins.plugins["another-iconize"];
+    plugin.pickIcon((icon) => void plugin.changeIcons((d) => ({ ...d, icons: { ...d.icons, "A1/keep.md": icon } })));
+    let input = null;
+    for (let i = 0; i < 30 && !input; i++) { await sleep(100); input = document.querySelector(".another-iconize-picker .prompt-input"); }
+    if (!input) return "no picker";
+    const firstWithoutQuery = document.querySelector(".another-iconize-picker .suggestion-item.is-selected")?.textContent;
+    input.value = "no icon";
+    input.dispatchEvent(new Event("input"));
+    await sleep(300);
+    const first = document.querySelector(".another-iconize-picker .suggestion-item.is-selected")?.textContent;
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true }));
+    await sleep(600);
+    return firstWithoutQuery + " / " + first;
+  })()`);
+  icons = await wait("no icon", (s) => s["A1/keep.md"] === null);
+  check("No icon comes first in the list, and gives a file no icon, whatever its kind has", none === "No icon / No icon" && data().icons["A1/keep.md"] === "" && icons["A1/keep.md"] === null, { none, own: data().icons, shown: icons["A1/keep.md"] });
+
   // The settings tab
-  const tab = await page.eval(`(async () => {
+  const opened = await page.eval(`(async () => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     activeWindow = window; activeDocument = document;
     app.setting.open();
@@ -311,81 +337,153 @@ try {
     // Newer Obsidian opens the settings in a window of their own
     const doc = app.setting.popout?.win?.document ?? document;
     window.__settingsDoc = doc;
-    const text = () => [...doc.querySelectorAll(".mod-settings .setting-item-name")].map((e) => e.textContent);
-    const names = text();
-    // Add a rule: the + of the list in Obsidian 1.13 and later, the button before
-    const add = [...doc.querySelectorAll(".mod-settings button, .mod-settings .clickable-icon")].find((b) => b.textContent === "Add rule" || b.getAttribute("aria-label") === "Add rule");
-    add?.click();
-    await sleep(600);
-    const afterAdd = text();
-    // Change the pattern of the new rule
-    const inputs = [...doc.querySelectorAll(".mod-settings .another-iconize-rule input[type=text]")];
-    const last = inputs[inputs.length - 1];
-    if (last) { last.value = "2026"; last.dispatchEvent(new last.ownerDocument.defaultView.Event("input")); }
-    await sleep(1000);
-    const selects = [...doc.querySelectorAll(".mod-settings .another-iconize-rule select:not(.is-measuring)")];
-    const lastSelect = selects[selects.length - 1];
-    if (lastSelect) { lastSelect.value = "all"; lastSelect.dispatchEvent(new lastSelect.ownerDocument.defaultView.Event("change")); }
-    await sleep(600);
-    return { names, afterAdd, inputs: inputs.length, hadAdd: !!add };
+    // What the steps below do in the tab, kept on the window of the test
+    window.__t = {
+      sleep,
+      names: () => [...doc.querySelectorAll(".mod-settings .setting-item-name")].map((e) => e.textContent),
+      row: (name) => [...doc.querySelectorAll(".mod-settings .setting-item")].find((r) => r.querySelector(".setting-item-name")?.textContent === name),
+      button: (label) => [...doc.querySelectorAll(".mod-settings button, .mod-settings .clickable-icon")].find((b) => b.textContent === label || b.getAttribute("aria-label") === label),
+      fire: (el, type, init) => el.dispatchEvent(new el.ownerDocument.defaultView[type === "keydown" ? "KeyboardEvent" : "Event"](type, { bubbles: true, ...init })),
+      find: (selector) => [activeDocument, doc, document].map((d) => d.querySelector(selector)).find(Boolean),
+      // Chooses in the list of icons what a query finds first
+      async pick(query) {
+        let input = null;
+        for (let i = 0; i < 30 && !input; i++) { await sleep(100); input = window.__t.find(".another-iconize-picker .prompt-input"); }
+        if (!input) return null;
+        input.value = query;
+        window.__t.fire(input, "input");
+        await sleep(300);
+        const first = input.ownerDocument.querySelector(".another-iconize-picker .suggestion-item.is-selected")?.textContent;
+        window.__t.fire(input, "keydown", { key: "Enter", code: "Enter" });
+        await sleep(800);
+        return first;
+      },
+    };
+    return window.__t.names();
   })()`);
-  log("settings:", JSON.stringify(tab));
+  log("settings:", JSON.stringify(opened));
   await page.screenshotOf("Settings", join(work, "3-settings.png"));
-  check("the tab shows the rule", tab.names.includes("Rule 1") && tab.names.includes("How rules work"), tab.names);
-  check("Add rule adds one", tab.hadAdd && tab.afterAdd.includes("Rule 2"), tab);
-  check("its pattern and kind are saved as they are changed", same(data().rules[1], { pattern: "2026", target: "all", icon: "lucide-folder" }), data().rules);
-  // The icon of the new rule, with its button and the list of icons
-  const ruleIcon = await page.eval(`(async () => {
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    const doc = window.__settingsDoc;
-    const buttons = [...doc.querySelectorAll(".mod-settings .another-iconize-rule button")].filter((b) => b.getAttribute("aria-label") === "Change icon");
-    buttons[buttons.length - 1].click();
+  check("the tab shows how icons are chosen, and the icon of each kind", ["How icons are chosen", "How rules work", "Folders", "Notes", "Images", "Other files"].every((name) => opened.includes(name)), opened);
+
+  // A kind of item gets no icon from its row, and its icon back
+  const noNotes = await page.eval(`(async () => {
+    const t = window.__t;
+    const backs = () => [...window.__settingsDoc.querySelectorAll(".mod-settings .clickable-icon")].filter((b) => b.getAttribute("aria-label") === "Back to the icon it comes with").length;
+    const backsBefore = backs();
+    t.row("Notes").querySelector(".another-iconize-icon-button").click();
+    const first = await t.pick("no icon");
+    return { first, button: t.row("Notes")?.querySelector(".another-iconize-icon-button")?.textContent, backsBefore, backsAfter: backs() };
+  })()`);
+  check("a kind is given no icon in its row, which then has a way back", noNotes.first === "No icon" && data().defaults?.note === "" && noNotes.button === "None" && noNotes.backsBefore === 0 && noNotes.backsAfter === 1, { noNotes, defaults: data().defaults });
+  icons = await wait("no icons for notes", (s) => s["2026/d.md"] === null);
+  check("and its files show none", icons["2026/d.md"] === null && icons["메모/data/f.md"] === null && icons["media/pic.png"] === "lucide-image", icons);
+  const reset = await page.eval(`(async () => {
+    const t = window.__t;
+    const back = [...t.row("Notes").querySelectorAll(".clickable-icon")].find((b) => b.getAttribute("aria-label") === "Back to the icon it comes with");
+    back?.click();
+    await t.sleep(600);
+    return !!back;
+  })()`);
+  icons = await wait("icons for notes again", (s) => s["2026/d.md"] === "lucide-file-text");
+  check("and gets back the icon it comes with, which is not written", reset && same(data().defaults, {}) && icons["2026/d.md"] === "lucide-file-text", { reset, defaults: data().defaults, d: icons["2026/d.md"] });
+
+  // Extensions, with an icon that comes before the one of their kind
+  const extensions = await page.eval(`(async () => {
+    const t = window.__t;
+    const add = t.button("Add extensions");
+    add?.click();
     let input = null;
-    for (let i = 0; i < 30 && !input; i++) { await sleep(100); input = (activeDocument ?? document).querySelector(".another-iconize-picker .prompt-input") ?? document.querySelector(".another-iconize-picker .prompt-input"); }
-    if (!input) return "no picker";
-    input.value = "calendar";
-    input.dispatchEvent(new input.ownerDocument.defaultView.Event("input"));
-    await sleep(300);
-    input.dispatchEvent(new input.ownerDocument.defaultView.KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true }));
-    await sleep(800);
-    return buttons[buttons.length - 1].querySelector("svg") ? "drawn" : "not drawn";
+    for (let i = 0; i < 30 && !input; i++) { await t.sleep(100); input = t.find(".modal input[placeholder='ts, js']"); }
+    if (!input) return { add: !!add, noModal: true };
+    input.value = "ts, .JSON";
+    t.fire(input, "input");
+    t.fire(input, "keydown", { key: "Enter", code: "Enter" });
+    const first = await t.pick("braces");
+    return { add: !!add, first, names: t.names() };
   })()`);
-  check("the icon of a rule is changed with its button", data().rules[1].icon === "lucide-calendar" && ruleIcon === "drawn", { ruleIcon, rules: data().rules });
-  icons = await shown();
-  check("a later rule gives way to one before it", icons["2026"] === "lucide-folder", icons["2026"]);
-  // Move the new rule up, in the way that each Obsidian has: with a button before 1.13, with onReorder after
-  const moved = await page.eval(`(async () => {
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    const doc = window.__settingsDoc;
-    const up = [...doc.querySelectorAll(".mod-settings .clickable-icon")].filter((b) => b.getAttribute("aria-label") === "Move up");
-    if (up.length > 0) { up[up.length - 1].click(); await sleep(600); return "button"; }
-    const list = app.setting.activeTab.getSettingDefinitions().find((d) => d.type === "list");
-    list.onReorder(1, 0);
-    await sleep(600);
-    return "onReorder";
-  })()`);
-  check(`a rule moves up (${moved})`, data().rules[0].pattern === "2026" && data().rules[1].pattern === "*", data().rules);
-  icons = await wait("moved rule", (s) => s["2026"] === "lucide-calendar");
-  check("moved before the other, the rule gives its icon", icons["2026"] === "lucide-calendar" && icons.A1 === "lucide-folder", icons);
-  const deleted = await page.eval(`(async () => {
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    const doc = window.__settingsDoc;
-    const del = [...doc.querySelectorAll(".mod-settings .clickable-icon")].filter((b) => b.getAttribute("aria-label") === "Delete rule");
-    if (del.length > 0) { del[0].click(); await sleep(600); return "button"; }
-    const list = app.setting.activeTab.getSettingDefinitions().find((d) => d.type === "list");
+  check("extensions are added with an icon", extensions.add && extensions.first === "braces" && same(data().extensions, { json: "lucide-braces", ts: "lucide-braces" }) && extensions.names.includes("ts") && extensions.names.includes("json"), { extensions, file: data().extensions });
+  icons = await wait("icons of extensions", (s) => s["src/x.ts"] === "lucide-braces" && s["src/y.json"] === "lucide-braces");
+  check("and their files show it, in place of the icon of their kind", icons["src/x.ts"] === "lucide-braces" && icons["src/y.json"] === "lucide-braces" && icons["media/pic.png"] === "lucide-image", icons);
+  const extensionDeleted = await page.eval(`(async () => {
+    const t = window.__t;
+    const del = [...window.__settingsDoc.querySelectorAll(".mod-settings .clickable-icon")].filter((b) => b.getAttribute("aria-label") === "Delete extension");
+    if (del.length > 0) { del[0].click(); await t.sleep(600); return "button"; }
+    const list = app.setting.activeTab.getSettingDefinitions().find((d) => d.type === "list" && d.heading === "Extensions");
     list.onDelete(0);
-    await sleep(600);
+    await t.sleep(600);
     return "onDelete";
   })()`);
-  check(`a rule is deleted (${deleted})`, data().rules.length === 1 && data().rules[0].pattern === "*", data().rules);
+  check(`an extension is deleted (${extensionDeleted})`, same(data().extensions, { ts: "lucide-braces" }), data().extensions);
+  icons = await wait("json as before", (s) => s["src/y.json"] === "lucide-file");
+  check("and its files show the icon of their kind again", icons["src/y.json"] === "lucide-file" && icons["src/x.ts"] === "lucide-braces", icons);
+
+  // Rules
+  const rules = await page.eval(`(async () => {
+    const t = window.__t;
+    const doc = window.__settingsDoc;
+    const inputs = () => [...doc.querySelectorAll(".mod-settings .another-iconize-rule input[type=text]")];
+    const selects = () => [...doc.querySelectorAll(".mod-settings .another-iconize-rule select:not(.is-measuring)")];
+    const add = t.button("Add rule");
+    add?.click();
+    await t.sleep(600);
+    const afterAdd = t.names();
+    let input = inputs().at(-1);
+    input.value = "2026"; t.fire(input, "input");
+    await t.sleep(1000);
+    let select = selects().at(-1);
+    select.value = "all"; t.fire(select, "change");
+    await t.sleep(600);
+    // Its icon, with its button and the list of icons
+    const buttons = [...doc.querySelectorAll(".mod-settings .another-iconize-rule button")].filter((b) => b.getAttribute("aria-label") === "Change icon");
+    buttons.at(-1).click();
+    const first = await t.pick("calendar");
+    const drawn = !!buttons.at(-1).querySelector("svg");
+    // A second rule, for folders, that keeps the star that a new rule has
+    t.button("Add rule").click();
+    await t.sleep(600);
+    input = inputs().at(-1);
+    input.value = "20*"; t.fire(input, "input");
+    await t.sleep(1000);
+    select = selects().at(-1);
+    select.value = "folders"; t.fire(select, "change");
+    await t.sleep(600);
+    return { add: !!add, afterAdd, first, drawn };
+  })()`);
+  check("Add rule adds one, and its pattern, kind and icon are saved as they are changed", rules.add && rules.afterAdd.includes("Rule 1") && rules.first === "calendar" && rules.drawn && same(data().rules, [{ pattern: "2026", target: "all", icon: "lucide-calendar" }, { pattern: "20*", target: "folders", icon: "lucide-star" }]), { rules, file: data().rules });
+  icons = await wait("rules", (s) => s["2026"] === "lucide-calendar");
+  check("a rule comes before the icon of a kind, and the first rule that matches before the others", icons["2026"] === "lucide-calendar" && icons.A1 === "lucide-folder", icons);
+  // Move the second rule up, in the way that each Obsidian has: with a button before 1.13, with onReorder after
+  const moved = await page.eval(`(async () => {
+    const t = window.__t;
+    const up = [...window.__settingsDoc.querySelectorAll(".mod-settings .clickable-icon")].filter((b) => b.getAttribute("aria-label") === "Move up");
+    if (up.length > 0) { up[up.length - 1].click(); await t.sleep(600); return "button"; }
+    const list = app.setting.activeTab.getSettingDefinitions().find((d) => d.type === "list" && d.heading === "Rules");
+    list.onReorder(1, 0);
+    await t.sleep(600);
+    return "onReorder";
+  })()`);
+  check(`a rule moves up (${moved})`, data().rules[0].pattern === "20*" && data().rules[1].pattern === "2026", data().rules);
+  icons = await wait("moved rule", (s) => s["2026"] === "lucide-star");
+  check("moved before the other, the rule gives its icon", icons["2026"] === "lucide-star", icons["2026"]);
+  const deleted = await page.eval(`(async () => {
+    const t = window.__t;
+    const del = [...window.__settingsDoc.querySelectorAll(".mod-settings .clickable-icon")].filter((b) => b.getAttribute("aria-label") === "Delete rule");
+    if (del.length > 0) { del[0].click(); await t.sleep(600); return "button"; }
+    const list = app.setting.activeTab.getSettingDefinitions().find((d) => d.type === "list" && d.heading === "Rules");
+    list.onDelete(0);
+    await t.sleep(600);
+    return "onDelete";
+  })()`);
+  check(`a rule is deleted (${deleted})`, same(data().rules, [{ pattern: "2026", target: "all", icon: "lucide-calendar" }]), data().rules);
   // A change from outside while the tab is open shows in it
-  writeFileSync(dataFile, asObsidianWrites({ ...data(), rules: [...data().rules, { pattern: "*.md", target: "files", icon: "lucide-file-text" }] }));
+  writeFileSync(dataFile, asObsidianWrites({ ...data(), rules: [...data().rules, { pattern: "*.md", target: "files", icon: "lucide-pencil" }] }));
   await sleep(2000);
-  const afterOutside = await page.eval(`[...window.__settingsDoc.querySelectorAll(".mod-settings .setting-item-name")].map((e) => e.textContent)`);
+  const afterOutside = await page.eval(`window.__t.names()`);
   check("a rule added outside shows in the open tab", afterOutside.includes("Rule 2"), afterOutside);
+  await page.screenshotOf("Settings", join(work, "4-settings-changed.png"));
   await page.eval(`(() => { app.setting.close(); return true; })()`);
-  icons = await wait("md rule", (s) => s["2026/d.md"] === "lucide-file-text");
-  check("and gives its icon", icons["2026/d.md"] === "lucide-file-text", icons["2026/d.md"]);
+  icons = await wait("md rule", (s) => s["2026/d.md"] === "lucide-pencil");
+  check("and gives its icon", icons["2026/d.md"] === "lucide-pencil", icons["2026/d.md"]);
 
   // Turned off, it takes every icon away; turned on, they are back
   const off = await page.eval(`(async () => { await app.plugins.disablePlugin("another-iconize"); await new Promise((r) => setTimeout(r, 300)); return document.querySelectorAll(".another-iconize-icon").length; })()`);
@@ -393,7 +491,7 @@ try {
   const textBeforeOn = readFileSync(dataFile, "utf8");
   await page.eval(`(async () => { await app.plugins.enablePlugin("another-iconize"); await new Promise((r) => setTimeout(r, 600)); return true; })()`);
   icons = await shown();
-  check("turned on again, they are back", icons.A1 === "lucide-folder" && icons["2026/d.md"] === "lucide-file-text", icons);
+  check("turned on again, they are back", icons.A1 === "lucide-folder" && icons["2026/d.md"] === "lucide-pencil" && icons["src/x.ts"] === "lucide-braces", icons);
   check("and turning on wrote nothing", readFileSync(dataFile, "utf8") === textBeforeOn, "");
 
   // An icon that this Obsidian does not have, as one from a newer version, shows nothing and takes no room

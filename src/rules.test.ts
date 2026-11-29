@@ -58,23 +58,29 @@ describe("rules", () => {
     const rules = [rule("Daily", "folders", "calendar"), rule("*", "folders", "folder"), rule("*.pdf", "files", "pdf")].map(compileRule);
     assert.equal(iconByRules(rules, "Daily", true), "calendar");
     assert.equal(iconByRules(rules, "Notes/Daily", true), "calendar");
-    assert.equal(iconByRules(rules, "Daily", false), null);
+    assert.equal(iconByRules(rules, "Daily", false), undefined);
     assert.equal(iconByRules(rules, "Notes", true), "folder");
     assert.equal(iconByRules(rules, "Notes/a.pdf", false), "pdf");
-    assert.equal(iconByRules(rules, "Notes/a.md", false), null);
+    assert.equal(iconByRules(rules, "Notes/a.md", false), undefined);
   });
 
   it("tries a pattern with a slash on the whole path, and one without on the name", () => {
     const rules = [rule("Notes/*", "all", "path"), rule("x", "all", "name")].map(compileRule);
     assert.equal(iconByRules(rules, "Notes/a", true), "path");
-    assert.equal(iconByRules(rules, "Other/Notes/a", true), null);
+    assert.equal(iconByRules(rules, "Other/Notes/a", true), undefined);
     assert.equal(iconByRules(rules, "Other/x", false), "name");
   });
 
   it("takes a slash at the start for the top of the vault", () => {
     const rules = [rule("/Notes", "folders", "top")].map(compileRule);
     assert.equal(iconByRules(rules, "Notes", true), "top");
-    assert.equal(iconByRules(rules, "a/Notes", true), null);
+    assert.equal(iconByRules(rules, "a/Notes", true), undefined);
+  });
+
+  it("gives the empty icon of a rule that matches, which is no icon", () => {
+    const rules = [rule("Archive", "folders", ""), rule("*", "folders", "folder")].map(compileRule);
+    assert.equal(iconByRules(rules, "Archive", true), "");
+    assert.equal(iconByRules(rules, "Notes", true), "folder");
   });
 
   it("passes over a pattern that is empty or cannot be used", () => {

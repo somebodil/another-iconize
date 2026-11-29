@@ -22,12 +22,13 @@ const write = (file, content) => {
 for (const file of ["A/X/note.md", "A/keep.md", "B/note.md", "2026/d.md", "메모/data/f.md", "README.md"]) {
   write(file, `${file}\n`);
 }
+write("media/pic.png", Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"));
 write(".obsidian/community-plugins.json", JSON.stringify(["another-iconize"]));
 for (const file of ["main.js", "manifest.json", "styles.css"]) {
   write(`${dir}/${file}`, readFileSync(join(pluginDir, file)));
 }
 const asObsidianWrites = (data) => JSON.stringify(data, undefined, 2);
-write(`${dir}/data.json`, asObsidianWrites({ icons: { "README.md": "📘", B: "lucide-star" }, rules: [{ pattern: "*", target: "folders", icon: "lucide-folder" }] }));
+write(`${dir}/data.json`, asObsidianWrites({ icons: { "README.md": "📘", B: "lucide-star" }, rules: [{ pattern: "data", target: "folders", icon: "lucide-database" }] }));
 adb("shell", "rm", "-rf", VPATH);
 adb("push", local, "/storage/emulated/0/Documents/");
 
@@ -97,6 +98,8 @@ try {
     page = await connect();
     const name = await page.eval(`typeof app !== "undefined" && app.vault ? app.vault.getName() : null`).catch(() => null);
     if (name === vaultName) break;
+    // A vault that did not finish opening last time (the emulator was stopped while it was open) opens from a screen that asks first
+    await page.eval(`(() => { const open = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Open vault"); open?.click(); return !!open; })()`).catch(() => false);
     page.close();
     if (i > 40) throw new Error(`the vault did not open (${name})`);
     await sleep(1000);
@@ -144,13 +147,13 @@ try {
   };
   let icons = await shown();
   log("shown:", JSON.stringify(icons));
-  check("folders take the icon of the rule, and own icons come first", icons.A === "lucide-folder" && icons["메모/data"] === "lucide-folder" && icons.B === "lucide-star" && icons["README.md"] === "📘 (text)" && icons["A/keep.md"] === null, icons);
+  check("folders and files show the icons of their kinds, a rule comes before those, and own icons first", icons.A === "lucide-folder" && icons["메모/data"] === "lucide-database" && icons.B === "lucide-star" && icons["README.md"] === "📘 (text)" && icons["A/keep.md"] === "lucide-file-text" && icons["media/pic.png"] === "lucide-image", icons);
   const first = await fileText();
   screenshot("1-loaded.png");
 
   await page.eval(`app.vault.createFolder("New").then(() => true)`);
   icons = await wait((s) => s.New === "lucide-folder");
-  check("a new folder shows the icon of the rule without a reload", icons.New === "lucide-folder", icons.New);
+  check("a new folder shows the icon of folders without a reload", icons.New === "lucide-folder", icons.New);
   await page.eval(`app.fileManager.renameFile(app.vault.getAbstractFileByPath("B"), "B2").then(() => true)`);
   icons = await wait((s) => s.B2 === "lucide-star");
   await sleep(500);
@@ -214,7 +217,7 @@ try {
     const doc = app.setting.popout?.win?.document ?? document;
     return [...doc.querySelectorAll(".setting-item-name")].map((e) => e.textContent).filter((t) => t);
   })()`);
-  check("the settings tab shows the rules", tab.includes("Rule 1") && tab.includes("How rules work"), tab);
+  check("the settings tab shows the icons of the kinds, and the rules", ["How icons are chosen", "Folders", "Notes", "Other files", "Rule 1"].every((name) => tab.includes(name)), tab);
   screenshot("3-settings.png");
   await page.eval(`(() => { app.setting.close(); return true; })()`);
 

@@ -104,8 +104,8 @@ export function compileRule(rule: Rule): CompiledRule {
   return { regExp, onPath, rule };
 }
 
-/** The icon of the first rule that matches the item, or null */
-export function iconByRules(rules: readonly CompiledRule[], path: string, isFolder: boolean): string | null {
+/** The icon of the first rule that matches the item, which may be empty for no icon, or undefined if no rule matches */
+export function iconByRules(rules: readonly CompiledRule[], path: string, isFolder: boolean): string | undefined {
   const name = path.slice(path.lastIndexOf("/") + 1);
   for (const { regExp, onPath, rule } of rules) {
     if (regExp === null || (rule.target === "folders" && !isFolder) || (rule.target === "files" && isFolder)) {
@@ -115,5 +115,5 @@ export function iconByRules(rules: readonly CompiledRule[], path: string, isFold
       return rule.icon;
     }
   }
-  return null;
+  return undefined;
 }

@@ -1,14 +1,33 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { addRule, changeRule, iconsOf, moveIcons, moveRule, placeRule, removeIcons, removeRule, type Rule, rulesOf, setIcons } from "./data.ts";
+import {
+  addRule,
+  changedDefaults,
+  changeRule,
+  defaultsOf,
+  extensionsOf,
+  iconsOf,
+  moveIcons,
+  moveRule,
+  placeRule,
+  removeExtensions,
+  removeIcons,
+  removeRule,
+  resetDefault,
+  type Rule,
+  rulesOf,
+  setDefault,
+  setExtensions,
+  setIcons,
+} from "./data.ts";
 
 const folderRule: Rule = { pattern: "*", target: "folders", icon: "lucide-folder" };
 const pdfRule: Rule = { pattern: "*.pdf", target: "files", icon: "lucide-file" };
 
 describe("icons of single items", () => {
-  it("reads only what can be used, and keeps paths that are names of things objects have", () => {
+  it("reads only what can be used, with no icon as an empty one, and keeps paths that are names of things objects have", () => {
     const icons = iconsOf({ icons: { a: "x", b: 3, c: "", constructor: "y", "2026": "z" } });
-    assert.deepEqual([...icons], [["2026", "z"], ["a", "x"], ["constructor", "y"]]);
+    assert.deepEqual([...icons], [["2026", "z"], ["a", "x"], ["c", ""], ["constructor", "y"]]);
     assert.equal(iconsOf({}).size, 0);
     assert.equal(iconsOf({ icons: ["a"] }).size, 0);
     assert.equal(iconsOf({ icons: {} }).get("toString"), undefined);
@@ -20,6 +39,9 @@ describe("icons of single items", () => {
     assert.deepEqual(set, { later: { kept: true }, icons: { a: "y", b: "x", c: "y", odd: 5 } });
     assert.deepEqual(Object.keys(set.icons as object), ["a", "b", "c", "odd"]);
     assert.deepEqual(removeIcons(set, ["a", "nothing"]), { later: { kept: true }, icons: { b: "x", c: "y", odd: 5 } });
+    // Nothing to remove: the very same object, so that nothing is written
+    assert.equal(removeIcons(set, ["nothing"]), set);
+    assert.equal(removeIcons({}, ["a"]).icons, undefined);
   });
 
   it("moves the icons of a renamed folder and of what is inside it, and of nothing else", () => {
@@ -92,5 +114,43 @@ describe("placing a rule", () => {
     assert.deepEqual(placeRule(data, third, 0)?.rules, [c, a, odd, b]);
     assert.equal(placeRule(data, third, 2), data);
     assert.equal(placeRule(data, third, 7), data);
+  });
+});
+
+describe("defaults", () => {
+  it("has the icon each kind comes with, and the one it was given instead", () => {
+    const defaults = defaultsOf({ defaults: { folder: "lucide-folder-open", note: "", odd: "x", image: 3 } });
+    assert.equal(defaults.folder, "lucide-folder-open");
+    assert.equal(defaults.note, "");
+    assert.equal(defaults.image, "lucide-image");
+    assert.equal(defaults.other, "lucide-file");
+    assert.deepEqual([...changedDefaults({ defaults: { folder: "a", odd: "b" } })], [["folder", "a"]]);
+    assert.equal(defaultsOf({ defaults: ["x"] }).folder, "lucide-folder");
+  });
+
+  it("writes only what differs from what a kind comes with, and leaves the file as it is where nothing changes", () => {
+    const data = { defaults: { odd: 1 }, later: true };
+    const set = setDefault(data, "note", "");
+    assert.deepEqual(set, { defaults: { note: "", odd: 1 }, later: true });
+    assert.deepEqual(setDefault(set, "note", "lucide-file-text"), { defaults: { odd: 1 }, later: true });
+    assert.deepEqual(resetDefault(set, "note"), { defaults: { odd: 1 }, later: true });
+    assert.equal(resetDefault(data, "note"), data);
+    assert.equal(setDefault({}, "folder", "lucide-folder").defaults, undefined);
+  });
+});
+
+describe("extensions", () => {
+  it("reads the icons of extensions in small letters and without a dot", () => {
+    assert.deepEqual([...extensionsOf({ extensions: { ".TS": "code", js: "", json: 5, "": "x" } })], [["ts", "code"], ["js", ""]]);
+    assert.equal(extensionsOf({ extensions: "x" }).size, 0);
+  });
+
+  it("gives extensions an icon, also in place of one written in another way, and takes it away", () => {
+    const data = { extensions: { PNG: "old", ts: "code" } };
+    const set = setExtensions(data, [".png", "JS"], "x");
+    assert.deepEqual(set, { extensions: { js: "x", png: "x", ts: "code" } });
+    assert.deepEqual(removeExtensions(set, ["png", "TS"]), { extensions: { js: "x" } });
+    assert.equal(removeExtensions(set, ["md"]), set);
+    assert.equal(setExtensions(set, ["", "."], "y"), set);
   });
 });

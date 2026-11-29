@@ -27,10 +27,35 @@
 }
 
 /*
+ * On a phone Obsidian makes every button in the settings as wide as the
+ * line. A button that shows an icon is as wide as the icon.
+ */
+.is-phone .modal .setting-item .setting-item-control > button.another-iconize-icon-button {
+  flex: none;
+  width: auto;
+}
+
+/*
+ * On a phone Obsidian puts the controls of a setting under its name. The
+ * icon of a kind of item or of an extension stays beside it, as a toggle
+ * does.
+ */
+.is-phone .modal .setting-item.another-iconize-kind,
+.is-phone .modal .setting-item.another-iconize-extension {
+  flex-direction: row;
+  align-items: center;
+}
+
+.is-phone .modal .setting-item.another-iconize-kind .setting-item-control,
+.is-phone .modal .setting-item.another-iconize-extension .setting-item-control {
+  flex: 0 1 auto;
+  width: auto;
+}
+
+/*
  * On a phone a rule takes two lines under its name: the pattern, and then
- * its icon, its kind of items and its buttons. Obsidian makes every button
- * and input there as wide as the line, so the icon and the kind are told
- * otherwise.
+ * its icon, its kind of items and its buttons. Obsidian makes every input
+ * there as wide as the line too, so the kind is told otherwise.
  */
 .is-phone .another-iconize-rule {
   flex-wrap: wrap;
@@ -46,11 +71,6 @@
 .is-phone .another-iconize-rule .setting-item-control > input[type="text"] {
   flex: 1 1 100%;
   order: -1;
-}
-
-.is-phone .modal .another-iconize-rule .setting-item-control > button.another-iconize-rule-icon {
-  flex: none;
-  width: auto;
 }
 
 .is-phone .modal .another-iconize-rule .setting-item-control > select:not(.is-measuring) {
