@@ -1,0 +1,84 @@
+/* The icon before the name of a file or folder in the file explorer. */
+.another-iconize-icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  margin-inline-end: var(--size-4-1);
+  color: var(--icon-color);
+}
+
+/* An icon that this Obsidian does not have takes no room. */
+.another-iconize-icon:empty {
+  display: none;
+}
+
+.another-iconize-icon svg {
+  width: var(--icon-s);
+  height: var(--icon-s);
+  stroke-width: var(--icon-s-stroke-width);
+}
+
+/* An emoji, or other characters, in place of an icon. */
+.another-iconize-text {
+  font-size: var(--icon-s);
+  line-height: 1;
+}
+
+/*
+ * On a phone a rule takes two lines under its name: the pattern, and then
+ * its icon, its kind of items and its buttons. Obsidian makes every button
+ * and input there as wide as the line, so the icon and the kind are told
+ * otherwise.
+ */
+.is-phone .another-iconize-rule {
+  flex-wrap: wrap;
+  row-gap: var(--size-4-2);
+}
+
+.is-phone .another-iconize-rule .setting-item-control {
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  row-gap: var(--size-4-2);
+}
+
+.is-phone .another-iconize-rule .setting-item-control > input[type="text"] {
+  flex: 1 1 100%;
+  order: -1;
+}
+
+.is-phone .modal .another-iconize-rule .setting-item-control > button.another-iconize-rule-icon {
+  flex: none;
+  width: auto;
+}
+
+.is-phone .modal .another-iconize-rule .setting-item-control > select:not(.is-measuring) {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+/* The list of icons to choose from: the icon, then its name. */
+.another-iconize-suggestion {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+}
+
+.another-iconize-suggestion-icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-m);
+  color: var(--icon-color);
+}
+
+.another-iconize-suggestion-icon svg {
+  width: var(--icon-m);
+  height: var(--icon-m);
+}
+
+.another-iconize-suggestion-icon .another-iconize-text {
+  font-size: var(--icon-m);
+}
