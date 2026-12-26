@@ -96,7 +96,7 @@ try {
   await sleep(3000);
   for (let i = 0; ; i++) {
     page = await connect();
-    const name = await page.eval(`typeof app !== "undefined" && app.vault ? app.vault.getName() : null`).catch(() => null);
+    const name = await page.eval(`typeof app !== "undefined" && app.vault && app.workspace ? app.vault.getName() : null`).catch(() => null);
     if (name === vaultName) break;
     // A vault that did not finish opening last time (the emulator was stopped while it was open) opens from a screen that asks first
     await page.eval(`(() => { const open = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Open vault"); open?.click(); return !!open; })()`).catch(() => false);
@@ -202,9 +202,9 @@ try {
   })()`);
   log("menu:", JSON.stringify(picked));
   check("the menu has Change icon, and the list finds by name", picked.titles.includes("Change icon") && picked.firstText === "archive", picked);
+  icons = await wait((s) => s["2026"] === "lucide-archive" && s["메모"] === "lucide-wallet");
   const after = await data();
   check("the change keeps what came from outside", after.icons["2026"] === "lucide-archive" && after.icons["메모"] === "lucide-wallet" && after.icons.A === "lucide-anchor" && after.icons.B2 === "lucide-star", after.icons);
-  icons = await wait((s) => s["2026"] === "lucide-archive" && s["메모"] === "lucide-wallet");
   check("and all of it shows", icons["2026"] === "lucide-archive" && icons["메모"] === "lucide-wallet" && icons.A === "lucide-anchor", icons);
   screenshot("2-changed.png");
 

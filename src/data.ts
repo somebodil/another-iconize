@@ -92,7 +92,8 @@ function isWithin(path: string, folder: string): boolean {
  * what is inside it, to their new paths.
  */
 export function moveIcons(data: Data, from: string, to: string): Data {
-  if (!isRecord(data.icons) || from === to) {
+  // Obsidian tells of every item in a renamed folder, and most have no icon of their own
+  if (!isRecord(data.icons) || from === to || !Object.keys(data.icons).some((path) => isWithin(path, from))) {
     return data;
   }
   const kept: Data = {};
@@ -103,9 +104,6 @@ export function moveIcons(data: Data, from: string, to: string): Data {
     } else {
       kept[path] = icon;
     }
-  }
-  if (Object.keys(moved).length === 0) {
-    return data;
   }
   // An icon that was at a new path already gives way to the one that moved there
   return { ...data, icons: sorted({ ...kept, ...moved }) };

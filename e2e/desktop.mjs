@@ -563,8 +563,6 @@ try {
   check("the menu of the open file has Change icon and Reset icon", ["Change icon", "Reset icon"].every((title) => more.titles?.includes(title)), more);
   const commands = await page.eval(`(() => Object.keys(app.commands.commands).filter((id) => id.startsWith("another-iconize:")))()`);
   check("the plugin adds no command", commands.length === 0, commands);
-  const errors = await page.eval(`(() => (window.__errors ?? []).length)()`);
-  log("errors seen:", errors);
 } catch (error) {
   failures.push(String(error));
   log("ERROR", error);
