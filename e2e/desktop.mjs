@@ -71,7 +71,9 @@ async function connect() {
           ws.onopen = () =>
             resolve({
               async eval(expression) {
-                const result = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+                const ask = () => send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+                // The page may load once more at the start
+                const result = await ask().catch((error) => String(error).includes("context was destroyed") ? sleep(1000).then(ask) : Promise.reject(error));
                 if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? JSON.stringify(result.exceptionDetails));
                 return result.result.value;
               },
