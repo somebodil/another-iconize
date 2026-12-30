@@ -38,11 +38,12 @@ export function isRecord(value: unknown): value is Data {
 
 /** The same object with its keys in order, so that every device writes the same file for the same contents */
 function sorted(record: Data): Data {
-  const out: Data = {};
-  for (const key of Object.keys(record).sort()) {
-    out[key] = record[key];
-  }
-  return out;
+  return Object.fromEntries(Object.entries(record).sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
+/** An object that gives each of the keys the same icon */
+function withIcon(keys: readonly string[], icon: string): Data {
+  return Object.fromEntries(keys.map((key) => [key, icon]));
 }
 
 /** A copy of an object of the file, or an empty one */
@@ -63,11 +64,7 @@ export function iconsOf(data: Data): Map<string, string> {
 }
 
 export function setIcons(data: Data, paths: readonly string[], icon: string): Data {
-  const icons = rawRecord(data, "icons");
-  for (const path of paths) {
-    icons[path] = icon;
-  }
-  return { ...data, icons: sorted(icons) };
+  return { ...data, icons: sorted({ ...rawRecord(data, "icons"), ...withIcon(paths, icon) }) };
 }
 
 export function removeIcons(data: Data, paths: readonly string[]): Data {
@@ -96,17 +93,11 @@ export function moveIcons(data: Data, from: string, to: string): Data {
   if (!isRecord(data.icons) || from === to || !Object.keys(data.icons).some((path) => isWithin(path, from))) {
     return data;
   }
-  const kept: Data = {};
-  const moved: Data = {};
-  for (const [path, icon] of Object.entries(data.icons)) {
-    if (isWithin(path, from)) {
-      moved[to + path.slice(from.length)] = icon;
-    } else {
-      kept[path] = icon;
-    }
-  }
+  const icons = Object.entries(data.icons);
+  const kept = icons.filter(([path]) => !isWithin(path, from));
+  const moved = icons.filter(([path]) => isWithin(path, from)).map(([path, icon]) => [to + path.slice(from.length), icon] as const);
   // An icon that was at a new path already gives way to the one that moved there
-  return { ...data, icons: sorted({ ...kept, ...moved }) };
+  return { ...data, icons: sorted(Object.fromEntries([...kept, ...moved])) };
 }
 
 /** The icon of each kind of item: the one it was given in the file, or else the one it comes with */
@@ -165,10 +156,7 @@ function deleteExtensions(record: Data, extensions: readonly string[]): boolean 
 export function setExtensions(data: Data, extensions: readonly string[], icon: string): Data {
   const record = rawRecord(data, "extensions");
   deleteExtensions(record, extensions);
-  for (const extension of extensions) {
-    record[extension] = icon;
-  }
-  return { ...data, extensions: sorted(record) };
+  return { ...data, extensions: sorted({ ...record, ...withIcon(extensions, icon) }) };
 }
 
 /** Takes the icons of extensions, as they are kept, away */

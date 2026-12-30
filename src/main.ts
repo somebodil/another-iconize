@@ -126,11 +126,7 @@ export default class AnotherIconizePlugin extends Plugin {
 
   /** The icon that a file or folder shows, or null for none */
   private iconOf(file: TAbstractFile): string | null {
-    const folder = file instanceof TFolder;
-    if (folder && file.isRoot()) {
-      return null;
-    }
-    return chooseIcon(this.sources, file.path, folder, file instanceof TFile ? file.extension : "");
+    return chooseIcon(this.sources, file.path, file instanceof TFolder, file instanceof TFile ? file.extension : "");
   }
 
   /** Opens the list of icons, and hands on the one that is chosen */

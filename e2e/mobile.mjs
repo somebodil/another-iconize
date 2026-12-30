@@ -3,13 +3,13 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { connect, sleep, targets } from "./page.mjs";
 
 const [work, pluginDir, label, vaultName] = process.argv.slice(2);
 const SERIAL = process.env.SERIAL ?? "emulator-5554";
 const VPATH = `/storage/emulated/0/Documents/${vaultName}`;
 const CDP_PORT = 9256;
 const adb = (...args) => execFileSync("adb", ["-s", SERIAL, ...args], { encoding: "utf8" });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...parts) => console.log(`[${label}]`, ...parts);
 const dir = ".obsidian/plugins/another-iconize";
 
@@ -32,49 +32,10 @@ write(`${dir}/data.json`, asObsidianWrites({ icons: { "README.md": "📘", B: "l
 adb("shell", "rm", "-rf", VPATH);
 adb("push", local, "/storage/emulated/0/Documents/");
 
-async function connect() {
-  for (let i = 0; i < 120; i++) {
-    try {
-      const pid = adb("shell", "pidof", "md.obsidian").trim().split(/\s+/)[0];
-      if (pid) {
-        adb("forward", `tcp:${CDP_PORT}`, `localabstract:webview_devtools_remote_${pid}`);
-        const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json();
-        const page = list.find((t) => t.type === "page" && /localhost/.test(t.url));
-        if (page?.webSocketDebuggerUrl) {
-          return await new Promise((resolve, reject) => {
-            const ws = new WebSocket(page.webSocketDebuggerUrl.replace("localhost", "127.0.0.1"));
-            let id = 0;
-            const waiting = new Map();
-            ws.onmessage = (event) => {
-              const msg = JSON.parse(event.data);
-              if (msg.id !== undefined && waiting.has(msg.id)) {
-                waiting.get(msg.id)(msg);
-                waiting.delete(msg.id);
-              }
-            };
-            ws.onerror = reject;
-            ws.onopen = () =>
-              resolve({
-                async eval(expression) {
-                  const n = ++id;
-                  const answer = new Promise((r) => waiting.set(n, r));
-                  ws.send(JSON.stringify({ id: n, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true, userGesture: true } }));
-                  const msg = await answer;
-                  if (msg.error) throw new Error(JSON.stringify(msg.error));
-                  if (msg.result.exceptionDetails) throw new Error(msg.result.exceptionDetails.exception?.description ?? JSON.stringify(msg.result.exceptionDetails));
-                  return msg.result.result.value;
-                },
-                close: () => ws.close(),
-              });
-          });
-        }
-      }
-    } catch {
-      // not yet
-    }
-    await sleep(1000);
-  }
-  throw new Error("no Obsidian page on the emulator");
+async function findPage() {
+  const pid = adb("shell", "pidof", "md.obsidian").trim().split(/\s+/)[0];
+  adb("forward", `tcp:${CDP_PORT}`, `localabstract:webview_devtools_remote_${pid}`);
+  return (await targets(CDP_PORT)).find((t) => t.type === "page" && /localhost/.test(t.url));
 }
 
 const failures = [];
@@ -83,19 +44,31 @@ const check = (what, ok, detail) => {
   if (!ok) failures.push(what);
 };
 const screenshot = (name) => writeFileSync(join(work, name), execFileSync("adb", ["-s", SERIAL, "exec-out", "screencap", "-p"]));
+
+/** The texts on the screen of the device, in all its windows (a menu is one of its own), and a tap on one of them */
+function tapNative(title) {
+  const nodes = [...adb("exec-out", "uiautomator", "dump", "--windows", "/dev/tty").matchAll(/ text="([^"]+)".*? bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)];
+  const node = nodes.find(([, text]) => text === title);
+  if (node) {
+    const [left, top, right, bottom] = node.slice(2).map(Number);
+    adb("shell", "input", "tap", (left + right) >> 1, (top + bottom) >> 1);
+  }
+  return nodes.map(([, text]) => text);
+}
+
 let page;
 const fileText = () => page.eval(`app.vault.adapter.read(${JSON.stringify(`${dir}/data.json`)})`);
 const data = async () => JSON.parse(await fileText());
 
 try {
   adb("shell", "am", "start", "-n", "md.obsidian/.MainActivity");
-  page = await connect();
+  page = await connect(findPage, 120, 1000);
   log("connected");
   await page.eval(`(() => { const k = "mobile-external-vaults"; const v = JSON.parse(localStorage.getItem(k) || "[]"); const p = ${JSON.stringify(VPATH)}; if (!v.includes(p)) v.push(p); localStorage.setItem(k, JSON.stringify(v)); localStorage.setItem("enable-plugin-" + p, "true"); localStorage.setItem("mobile-selected-vault", p); setTimeout(() => location.reload(), 200); return true; })()`);
   page.close();
   await sleep(3000);
   for (let i = 0; ; i++) {
-    page = await connect();
+    page = await connect(findPage, 120, 1000);
     const name = await page.eval(`typeof app !== "undefined" && app.vault && app.workspace ? app.vault.getName() : null`).catch(() => null);
     if (name === vaultName) break;
     // A vault that did not finish opening last time (the emulator was stopped while it was open) opens from a screen that asks first
@@ -129,7 +102,6 @@ try {
       const view = app.workspace.getLeavesOfType("file-explorer")[0]?.view;
       const out = {};
       for (const [path, item] of Object.entries(view?.fileItems ?? {})) {
-        if (path === "/") continue;
         const el = item.selfEl.querySelector(":scope > .another-iconize-icon");
         out[path] = el === null ? null : el.getAttribute("data-icon") + (el.querySelector("svg") ? "" : " (text)");
       }
@@ -177,31 +149,33 @@ try {
   adb("push", outside, `${VPATH}/${dir}/data.json`);
   adb("shell", "touch", "-t", "202001010000", `${VPATH}/${dir}/data.json`);
   await sleep(1000);
+  const titles = await page.eval(`(async () => {
+    const { selfEl } = app.workspace.getLeavesOfType("file-explorer")[0].view.fileItems["2026"];
+    const { left, top } = selfEl.getBoundingClientRect();
+    selfEl.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: left + 20, clientY: top + 5 }));
+    await new Promise((r) => setTimeout(r, 1000));
+    const items = [...document.querySelectorAll(".menu .menu-item")];
+    items.find((el) => el.textContent === "Change icon")?.click();
+    return items.map((el) => el.textContent);
+  })()`);
+  // Newer Obsidian on a phone shows the menu of Android instead of one in its page
+  if (titles.length === 0) titles.push(...tapNative("Change icon"));
   const picked = await page.eval(`(async () => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    const item = app.workspace.getLeavesOfType("file-explorer")[0].view.fileItems["2026"];
-    const rect = item.selfEl.getBoundingClientRect();
-    item.selfEl.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: rect.left + 20, clientY: rect.top + 5 }));
-    await sleep(600);
-    const items = [...document.querySelectorAll(".menu .menu-item")];
-    const titles = items.map((el) => el.textContent);
-    const change = items.find((el) => el.textContent === "Change icon");
-    if (!change) return { titles };
-    change.click();
     let input = null;
-    for (let i = 0; i < 30 && !input; i++) { await sleep(100); input = document.querySelector(".another-iconize-picker .prompt-input"); }
-    if (!input) return { titles, noPicker: true };
+    // Newer Obsidian on a phone has each sidebar in a document of its own, and the list in the active one
+    for (let i = 0; i < 100 && !input; i++) { await sleep(100); input = activeDocument.querySelector(".another-iconize-picker .prompt-input"); }
+    if (!input) return { noPicker: true };
     input.value = "archive";
     input.dispatchEvent(new Event("input"));
     await sleep(500);
-    const first = document.querySelector(".another-iconize-picker .suggestion-item.is-selected");
-    const firstText = first?.textContent;
+    const first = activeDocument.querySelector(".another-iconize-picker .suggestion-item.is-selected")?.textContent;
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true }));
     await sleep(1200);
-    return { titles, firstText };
+    return { first };
   })()`);
-  log("menu:", JSON.stringify(picked));
-  check("the menu has Change icon, and the list finds by name", picked.titles.includes("Change icon") && picked.firstText === "archive", picked);
+  log("menu:", JSON.stringify({ titles, ...picked }));
+  check("the menu has Change icon, and the list finds by name", titles.includes("Change icon") && picked.first === "archive", { titles, ...picked });
   icons = await wait((s) => s["2026"] === "lucide-archive" && s["메모"] === "lucide-wallet");
   const after = await data();
   check("the change keeps what came from outside", after.icons["2026"] === "lucide-archive" && after.icons["메모"] === "lucide-wallet" && after.icons.A === "lucide-anchor" && after.icons.B2 === "lucide-star", after.icons);
@@ -221,8 +195,11 @@ try {
   screenshot("3-settings.png");
   await page.eval(`(() => { app.setting.close(); return true; })()`);
 
-  const off = await page.eval(`(async () => { await app.plugins.disablePlugin("another-iconize"); await new Promise((r) => setTimeout(r, 400)); return document.querySelectorAll(".another-iconize-icon").length; })()`);
-  check("turned off, no icon stays", off === 0, off);
+  const drawn = () => page.eval(`app.workspace.getLeavesOfType("file-explorer")[0].view.containerEl.ownerDocument.querySelectorAll(".another-iconize-icon").length`);
+  const drawnBefore = await drawn();
+  await page.eval(`(async () => { await app.plugins.disablePlugin("another-iconize"); await new Promise((r) => setTimeout(r, 400)); return true; })()`);
+  const drawnAfter = await drawn();
+  check("turned off, no icon stays", drawnBefore > 0 && drawnAfter === 0, { drawnBefore, drawnAfter });
   const before = await fileText();
   await page.eval(`(async () => { await app.plugins.enablePlugin("another-iconize"); await new Promise((r) => setTimeout(r, 1000)); return true; })()`);
   icons = await shown();

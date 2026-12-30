@@ -14,7 +14,7 @@ import type { Rule, Target } from "./data.ts";
  * name, has to match.
  */
 export function patternToRegExp(pattern: string): RegExp {
-  return new RegExp(`^${translate(pattern)}$`, "u");
+  return new RegExp(`^${translate(pattern)}$`, "su");
 }
 
 const SPECIAL = /[.*+?^${}()|[\]\\/]/g;

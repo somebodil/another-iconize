@@ -24,6 +24,8 @@ describe("patterns", () => {
     assert.ok(!matches("**/data", "a/metadata"));
     assert.ok(matches("a/**/b", "a/b"));
     assert.ok(matches("a/**/b", "a/x/y/b"));
+    // A name can hold the end of a line on a Mac and on Linux
+    assert.ok(matches("a/**", "a/x\ny"));
   });
 
   it("takes ? for one character, [] for one of a set, and {} for one of some words", () => {
