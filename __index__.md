@@ -5,7 +5,6 @@ type: meta
 ## 규칙
 
 - 고친 뒤 Obsidian 안에서도 확인: `e2e/desktop.mjs`, `e2e/mobile.mjs` (README의 「Development」).
-- `src/data.ts`·`store.ts`·`kinds.ts`·`rules.ts`·`choose.ts`에 Obsidian API를 넣지 않음.
 - 설정 파일을 쓰지 않는 때: Obsidian 시작, 플러그인 켜기, 아이콘 없는 항목의 이름 변경과 삭제.
 
 ## 목록
